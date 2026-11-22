@@ -1,6 +1,6 @@
 # PHP／Laravel 提問與易混淆觀念 06
 
-> 更新：2026-11-18。
+> 更新：2026-11-22。
 > 範圍：[[06.產品]]。整理前一輪第 4 天保留的產品問答，以及這次的後臺分類列表與圖片、規格關聯練習。
 
 ## 1. 從網址追到畫面
@@ -71,3 +71,60 @@
 沒有圖片時，firstPhoto() 回傳 null；**取得 null 本身不是錯誤，接著讀取 ->photo 才會報錯**。所以模板先用 @if 判斷；無圖時改顯示預設圖示。
 
 本輪已驗收分類／標籤 CRUD，以及產品列表的名稱、分類、標籤和有圖／無圖。產品列表尚未接好的項目與產品本身 CRUD 留待老師續課。
+
+
+## 7. 產品新增、fill 與 AI 建議（本輪兩天新增）
+
+| 你的問題／混淆 | 釐清 |
+| --- | --- |
+| 為何把老師 store 的提示與轉址改掉？ | 曾為驗收暫時改成回產品列表；最後依你要求保留老師目的地與訊息，只修正 list 和 id 之間少掉的 /。圖片管理本身仍空白。 |
+| 沒有 save 會存嗎？ | 不會。fill 只改 PHP 產品物件，save 才寫資料庫。 |
+| fill 是讀資料庫欄位填入嗎？ | 不是。右邊 $req 讀這次送來的表單值，左邊 $product 是要填入的產品物件。 |
+| 為什麼不直接寫在 store？ | 可以，功能相同。抽出 fill 讓新增和未來修改能共用填值邏輯。 |
+| fill 為什麼要兩個欄位？ | 是兩個參數：Product $product 是填到誰，Request $req 是資料從哪裡來。能填多個欄位，不是只處理兩欄。 |
+| 按 AI 建議會呼叫哪個 doAI？ | 先執行 JavaScript doAI，再由 AJAX 送網址，路由才交給 Controller doAI；同名不會自動連接。 |
+| suggest 接收三個值，卻只回兩個值？ | 產品名稱是參考資料；本功能只建議 title 和 content。$result 只接回傳結果，不需要再含 product_name。 |
+| 按套用是否改了資料庫？ | 沒有，只改輸入框；最後送出並 save 才儲存。 |
+| return 和 response() 的差別？ | return 結束目前函式並交回結果；response()->json($result) 是建立送給 AJAX 的 JSON 回應。 |
+| 誰發起 AJAX，誰接收回應？ | 瀏覽器執行 $.ajax 發起；Laravel 回應後，由 success 的參數 msg 接住。 |
+
+### 兩種箭頭不是同一件事
+
+| 寫法 | 用途 |
+| --- | --- |
+| $req->title、$product->save() | -> 存取物件屬性或呼叫方法 |
+| ["title" => $req->title] | => 在陣列設定鍵和值；右邊同時用 -> 取值 |
+
+## 8. JavaScript：按鈕、回應與套用
+
+| 問題 | 釐清 |
+| --- | --- |
+| .html 載入圖示會改哪裡？ | 替換按鈕內部圖示與文字為「旋轉圖示＋AI 思考中…」；id、class、onclick 保留。disabled 由 .prop() 設定。 |
+| msg 是什麼？為什麼要有它？ | success 的參數，接住後端回傳資料。名稱可自訂；msg.title、msg.content、msg.error 是讀回應的鍵。 |
+| error 對應 Controller 哪裡？ | 對應回傳陣列的 "error" 鍵；suggest 也能回同名錯誤。HTTP 成功收到資料，不代表 AI 建議一定成功。 |
+| return 能換 continue 或 break？ | 不行。這裡 return 結束 success 函式；continue 跳下一輪迴圈，break 跳出迴圈或 switch。 |
+| return 後 complete 還會執行嗎？ | 會。return 結束 success；complete 是 jQuery 後續的完成回呼，不論請求成功或失敗都恢復按鈕。 |
+| 後端改成 "message"，前端還讀 msg.error？ | 名稱對不上，就讀不到該欄。必須同時調整。保留老師 error 版本即可。 |
+| .text() 和 .val()？ | .text() 讀寫元素的文字內容；.val() 讀寫 input、textarea 等表單目前值。兩者括號空白是讀取，傳入值是設定。 |
+| useAI(msg) 的 msg 和 success(msg) 相同？ | 不是同一個參數；前者接按鈕傳入的 "title"/"content"，後者接後端回應，只是同名。 |
+
+## 9. API 回應與 JSON
+
+| 問題 | 釐清 |
+| --- | --- |
+| choices.0.message.content 是否取第一組回覆？ | 是從整份 API 回應找到 choices 陣列第一個選項，再取 message 內的 content 文字。不是整份 API 回應，也不是直接取得建議內容欄位。 |
+| $text 長得像 JSON，能直接 $text["title"] 嗎？ | 不行。它仍是字串。先 json_decode($text, true) 轉成 PHP 陣列，才用 $data["title"]。 |
+| 兩個 content？ | message.content 是整段 AI 回覆字串；解析後 $data["content"] 才是那段 JSON 裡的產品介紹。 |
+| 誰呼叫外部 AI？金鑰放哪？ | Laravel 後端呼叫；金鑰留在 .env，不放 JavaScript。 |
+
+## 10. 本輪除錯紀錄（事實與推論分開）
+
+| 觀察 | 能確定什麼 |
+| --- | --- |
+| 出現 AI 呼叫失敗(401) | 當時外部驗證失敗；後續讀到金鑰為 true，不代表金鑰有效、完整或一定是最新那把。 |
+| 學校建立的金鑰可在家用嗎？ | 換電腦本身不能判定金鑰失效；仍要確認供應商權限與有效性。 |
+| Network Response 有大量程式碼 | 附件是 dd 的 HTML／JS 除錯輸出，尾端實際顯示有讀到金鑰 true，不是沒收到資料。 |
+| 換金鑰、重啟後仍失敗，後來移除 dd 恢復 | 已確認 dd 中斷並改變回應會影響 AJAX；但不能據此斷言它就是先前 Groq 401 的唯一原因。 |
+| 重啟後仍登入 | 不表示沒重啟；Session 未必因重啟開發伺服器而清除。 |
+
+查金鑰只檢查是否存在，不印值；暫時的 dd 使用完要移除。原請求金鑰及附件的真實金鑰不納入筆記。
