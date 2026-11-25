@@ -830,96 +830,99 @@ Route::group(["middleware" => "manager", "prefix" =>"admin/product"], function()
 
 
 ****Product****
-**建立admin/product/product/list.blade.php（未完）
+**建立admin/product/product/list.blade.php
 （沿用admin/products.html）
 @extends("admin.layout")
-@section("title", "產品圖")
+@section("title", "產品管理")
 @section("content")
-<script>
-    function checkFile() {
-        const maxSize = 5 * 1024 * 1024; // 5MB
-        var file = document.getElementById("photos");
-        for (let i = 0; i < file.files.length; i++) {
-            if (file.files[$i].size > maxSize) {
-                $("#msg").html("<font color='red'>" + file.files[$i].name + " 超過5MB，請重新選擇檔案</font>");
-                // 將圖檔清空
-                $("#photos").val("");
-                return false;
-            }
-        }
-        return true;
-    }
-</script>
-
 <div class="admin-card" data-crud-list>
     <div class="admin-card-header">
-        <h2><i class="fa fa-image"></i>產品圖:{{ $product->product_no }} {{ $product->product_name }}</h2>
+        <h2><i class="fa fa-box-open"></i> 產品列表</h2>
         <div class="admin-toolbar">
-            <a href="../spec/list/{{ $productId }}" class="btn btn-outline btn-sm"><i class="fa fa-list-ul"></i> 產品規格</a>
-            <a href="../list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
+            <!-- 關鍵字即時查詢：輸入時自動篩選並標示關鍵字 -->
+            <form class="search-box">
+                <i class="fa fa-search"></i>
+                <input type="search" name="keyword" class="form-control" placeholder="搜尋名稱 / 編號 / 分類" autocomplete="off" />
+            </form>
+            <select name="product_category_id" class="form-control" data-filter>
+                <option value="">全部分類</option>
+                @foreach($types as $data)
+                <option value="{{ $data->id }}">{{ $data->title }}</option>
+                @endforeach
+            </select>
+            <select name="is_active" class="form-control" data-filter>
+                <option value="">全部狀態</option>
+                <option value="1">上架</option>
+                <option value="0">下架</option>
+            </select>
+            <button type="button" class="btn btn-light btn-sm" data-clear><i class="fa fa-times"></i> 清除</button>
+            <a href="create" class="btn btn-gold btn-sm"><i class="fa fa-plus"></i> 新增產品</a>
         </div>
     </div>
-    <div class="admin-card-body">
-        <!-- 上傳檔案一定要加上 enctype="multipart/form-data" -->
-        <form action="../store" class="admin-form" method="post" enctype="multipart/form-data">
-            <input type="hidden" name="productId" value="{{ $productId }}">
-            @csrf
-            @if ($errors->any())
-            <div class="alert alert-danger">
-                @foreach($errors->all() as $err)
-                <div>{{ $err }}</div>
-                @endforeach
-            </div>
-            @endif
-            <div class="form-group">
-                <label for="photos" class="form-label">上傳檔案（可一次選取多張圖）</label>
-                <!-- 
-                    multiple: 可選取多個
-                    name="photo[]": 陣列，儲存多張圖
-                    accept: 限定種類
-                -->
-                <input type="file" id="photos" name="photo[]" accept="image/jpeg, .jpg, .jpeg" class="form-control" multiple required onchange="checkFile()">
-                <p class="field-hint">限上傳 jpg, jpeg, 每張圖最大5MB</p>
-                <div id="msg"></div>
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary"><i class="fa fa-uplaod"> 上傳 </i></button>
-            </div>
-        </form>
-    </div>
+
     <div class="table-wrap">
         <table class="data-table admin-table">
             <thead>
                 <tr>
-                    <th>圖檔</th>
-                    <th>檔名</th>
+                    <th>圖片</th>
+                    <th>編號</th>
+                    <th>名稱</th>
+                    <th>分類</th>
+                    <th>售價</th>
+                    <th>庫存</th>
+                    <th>標籤</th>
+                    <th>狀態</th>
                     <th>操作</th>
                 </tr>
             </thead>
             <tbody>
-                <!-- 顯示大圖方式：搜尋lightbox2，到gihub頁面下載Source code (zip) -->
-                <!-- 複製lightbox.min.js、lightbox.min.css到對應的public路徑，images資料夾整個複製到public內 -->
-                @forelse($list as $data)
-                <tr data-row>
-                    <td class="text-center">
-                        <a href="{{ $data->big() }}" data-lightbox="{{ $product->product_name }}" data-title="{{ $product->product_name }}">
-                            <img src="{{ $data->small() }}">
-                        </a>
+                @if (!empty($list) && sizeof($list)>0)
+                @foreach($list as $data)
+                <tr data-row data-product_category_id="1" data-is_active="1">
+                    <td>
+                        @if($data->firstPhoto())
+                        <img src="{{ $data->firstPhoto()->small() }}">
+                        @else
+                        <div class="thumb-ph ph"><i class="fa fa-cube"></i></div>
+                        @endif
                     </td>
-                    <td class="text-center">{{ $data->photo }}</td>
-                    <td class="text-center">
-                        <button type="button" class="btn btn-danger-outline btn-xs" onclick="doDelete('{{ $data->id }}', this, '/admin/product/photo/delete')">
-                            <i class="fa fa-trash"></i> 刪除
-                        </button>
+                    <td data-mark>{{ $data->product_no }}</td>
+                    <td data-mark>{{ $data->product_name }}</td>
+                    <td><span class="badge badge-brand" data-mark>{{ $data->types->title }}</span></td>
+                    <td class="num">NT$ {{ $data->sale_price }}</td>
+                    <td>{{ $data->qty }}</td>
+                    <td><span class="badge badge-green">{{ $data->labels->label }}</span></td>
+                    <td><span class="badge badge-green">上架</span></td>
+                    <td>
+                        <div class="actions">
+                            <a href="edit/{{ $data->id }}" class="btn btn-outline btn-xs"><i class="fa fa-edit"></i> 修改</a>
+                            <a href="../photo/list/{{ $data->id }}" class="btn btn-outline btn-xs"><i class="fa fa-image"></i> 圖檔</a>
+                            <a href="../spec/list/{{ $data->id }}" class="btn btn-outline btn-xs"><i class="fa fa-list-ul"></i> 規格</a>
+                            <button type="button" class="btn btn-danger-outline btn-xs" data-delete data-name="旗艦系列 A1 精品"><i class="fa fa-trash"></i> 刪除</button>
+                        </div>
                     </td>
                 </tr>
-                @empty
-                <tr>
-                    <td colspan="3" class="text-center text-danger"><i class="fa fa-image"></i> 目前沒有產品圖</td>
+                @endforeach
+                @else
+                <tr data-empty class="hidden">
+                    <td colspan="9">
+                        <div class="empty-state"><i class="fa fa-search"></i>
+                            <p>找不到符合的資料</p>
+                        </div>
+                    </td>
                 </tr>
-                @endforelse
+                @endif
             </tbody>
         </table>
+    </div>
+
+    <div class="admin-table-info">
+        <span>共 <b data-total>9</b> 筆</span>
+        <nav class="pagination">
+            <span class="disabled"><i class="fa fa-chevron-left"></i></span>
+            <span class="active">1</span>
+            <span class="disabled"><i class="fa fa-chevron-right"></i></span>
+        </nav>
     </div>
 </div>
 @endsection
@@ -1421,7 +1424,7 @@ class ImageService
                 7: 可讀寫及執行；5: 讀及執行
                 mkdir: 建立資料夾
             */
-            mkdir($thumbPath, 0775, true);
+            mkdir($thumbPath, 0755, true);
         }
 
         self::makeThumb($bigPath . "/" . $fileName, $thumbPath . "/" . $fileName, $width);
