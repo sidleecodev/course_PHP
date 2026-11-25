@@ -4,7 +4,7 @@ XAMPP的Apache點Config→php.ini，搜尋=gd，把該行前面的;去除
 （似乎跟圖形有關）
 
 menu.blade.php修改產品分類路徑：
-<a href="/admin/product/product/list" {!! Request::is('admin/product/product/*') ? "class='active'" : '' !!}><i class="fa fa-box-open"></i> 產品管理</a>
+<a href="/admin/product/product/list" {!! Request::is('admin/product/product/*', 'admin/product/photo/*', 'admin/product/spec/*') ? "class='active'" : '' !!}><i class="fa fa-box-open"></i> 產品管理</a>
 <a href="/admin/product/types/list" {!! Request::is('admin/product/types/*') ? "class='active'" : '' !!}><i class="fa fa-folder-open"></i> 產品分類</a>
 <a href="/admin/product/label/list" {!! Request::is('admin/product/label/*') ? "class='active'" : '' !!}><i class="fa fa-folder-open"></i> 產品標籤</a>
 
@@ -27,7 +27,7 @@ product_spec：產品規格
 	id(int)
 	productId(int)
 	title(VARCHAR 30)
-	content(int)
+	content(VARCHAR 100)←注意這邊有修改過，原本int不對
 	createTime(TIMESTAMP)
 
 product：產品
@@ -149,11 +149,17 @@ class ProductPhoto extends Model
     public function product(): BelongsTo{
         return $this->belongsTo(Product::class, "productId", "id");
     }
+
+    // 某產品的產品圖
+    public function getlist(int $productId){
+        $list = self::where("productId", $productId)->get();
+        return $list;
+    }
 }
 
 
 ***
-ProductSpec.php：（未完）
+ProductSpec.php：
 <?php
 
 namespace App\Models\Product;
@@ -166,6 +172,11 @@ class ProductSpec extends Model
     protected $table = "product_spec";
     protected $primaryKey = 'id';
     protected $fillable = ["id", "productId", "title", "content", "createTime"];
+
+    public static function getSpec(int $productId){
+        $list = self::where("productId", $productId)->get();
+        return $list;
+    }
 }
 
 
@@ -404,23 +415,120 @@ class AdminProductController extends Controller
         $product->save();
 
         Session::flash("message", "已新增，可以繼續上傳產品圖及建立產品規格");
-        return redirect("/admin/product/photo/list" . $product->id);
+        return redirect("/admin/product/photo/list/" . $product->id);
     }
 }
 
 
-****建立ProductPhotoController：php artisan make:controller Admin/Product/ProductPhotoController（未完）
+****建立ProductPhotoController：php artisan make:controller Admin/Product/ProductPhotoController
 <?php
 
 namespace App\Http\Controllers\Admin\Product;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product\Product;
+use App\Models\Product\ProductPhoto;
 use Illuminate\Http\Request;
 
 class ProductPhotoController extends Controller
 {
     public function list(Request $req){
-        
+        $productId = $req->productId;
+        $product = Product::find($productId);
+        $list = (new ProductPhoto())->getList($productId);
+        return view("admin.product.photo.list", compact("productId", "product", "list"));
+    }
+
+    public function store(Request $req){
+        foreach($req->file("photo") as $file){
+            $fileName = ImageService::saveWithThumb($file, ProductPhoto::path, 80);
+            $photo = new ProductPhoto();
+            $photo->productId = $req->productId;
+            $photo->photo = $fileName;
+            $photo->save();
+        }
+        Session::flash("message", "已上傳");
+        return redirect("/admin/product/photo/list/" . $req->productId);
+    }
+
+    public function delete(Request $req){
+        $folder = ProductPhoto::path;
+        $photo = ProductPhoto::find($req->id);
+        if (is_file($folder . "/" . $photo->photo)){
+            /* 
+                unlink: 將檔案從硬碟中刪除
+                @unlink: @不顯示錯誤訊息
+            */
+            unlink($folder . "/". $photo->photo);
+        }
+
+        if (is_file($folder . "/S/" . $photo->photo)){
+            unlink($folder . "/S/". $photo->photo);
+        }
+        // 這個是刪除資料表的
+        $photo->delete();
+    }
+}
+
+
+****建立ProductSpecController： php artisan make:controller Admin/Product/ProductSpecController
+<?php
+
+namespace App\Http\Controllers\Admin\Product;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product\Product;
+use App\Models\Product\ProductSpec;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Session;
+
+class ProductSpecController extends Controller
+{
+    public function list(Request $req){
+        $product = Product::find($req->productId);
+        $list = ProductSpec::getSpec($req->productId);
+        return view("admin.product.spec.list", compact("product", "list"));
+    }
+
+    public function create(Request $req){
+        $product = Product::find($req->productId);
+        return view("admin.product.spec.create", compact("product"));
+    }
+
+    public function store(Request $req){
+        $spec = new ProductSpec();
+        $spec->productId = $req->productId;
+        $spec->title = $req->title;
+        $spec->content = $req->content;
+        $spec->save();
+
+        Session::flash("message", "產品規格已新增");
+        return redirect("/admin/product/spec/list/" . $req->productId);
+    }
+
+    public function delete(Request $req){
+        $spec = ProductSpec::find($req->id);
+        $productId = $spec->productId;
+        $spec->delete();
+
+        Session::flash("message", "產品規格已刪除");
+        return redirect("/admin/product/spec/list/" . $productId);
+    }
+
+    public function edit(Request $req){
+        $spec = ProductSpec::find($req->id);
+        $product = Product::find($spec->productId);
+        return view("admin.product.spec.edit", compact("spec", "product"));
+    }
+
+    public function update(Request $req){
+        $spec = ProductSpec::find($req->id);
+        $spec->title = $req->title;
+        $spec->content = $req->content;
+        $spec->update();
+
+        Session::flash("message", "已修改");
+        return redirect("/admin/product/spec/list/" . $spec->productId);
     }
 }
 
@@ -476,6 +584,16 @@ Route::group(["middleware" => "manager", "prefix" =>"admin/product"], function()
         Route::get("edit/{id}", [ProductPhotoController::class, "edit"]);
         Route::post("update", [ProductPhotoController::class, "update"]);
         Route::post("delete", [ProductPhotoController::class, "delete"]);
+    });
+
+    // 規格
+    Route::group(["prefix" => "spec"], function () {
+        Route::get("list/{productId?}", [ProductSpecController::class, "list"]);
+        Route::get("create/{productId}", [ProductSpecController::class, "create"]);
+        Route::post("store", [ProductSpecController::class, "store"]);
+        Route::get("edit/{id}", [ProductSpecController::class, "edit"]);
+        Route::post("update", [ProductSpecController::class, "update"]);
+        Route::post("delete", [ProductSpecController::class, "delete"]);
     });
 });
 
@@ -715,95 +833,97 @@ Route::group(["middleware" => "manager", "prefix" =>"admin/product"], function()
 **建立admin/product/product/list.blade.php（未完）
 （沿用admin/products.html）
 @extends("admin.layout")
-@section("title", "產品管理")
+@section("title", "產品圖")
 @section("content")
+<script>
+    function checkFile() {
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        var file = document.getElementById("photos");
+        for (let i = 0; i < file.files.length; i++) {
+            if (file.files[$i].size > maxSize) {
+                $("#msg").html("<font color='red'>" + file.files[$i].name + " 超過5MB，請重新選擇檔案</font>");
+                // 將圖檔清空
+                $("#photos").val("");
+                return false;
+            }
+        }
+        return true;
+    }
+</script>
+
 <div class="admin-card" data-crud-list>
     <div class="admin-card-header">
-        <h2><i class="fa fa-box-open"></i> 產品列表</h2>
+        <h2><i class="fa fa-image"></i>產品圖:{{ $product->product_no }} {{ $product->product_name }}</h2>
         <div class="admin-toolbar">
-            <!-- 關鍵字即時查詢：輸入時自動篩選並標示關鍵字 -->
-            <form class="search-box">
-                <i class="fa fa-search"></i>
-                <input type="search" name="keyword" class="form-control" placeholder="搜尋名稱 / 編號 / 分類" autocomplete="off" />
-            </form>
-            <select name="product_category_id" class="form-control" data-filter>
-                <option value="">全部分類</option>
-                @foreach($types as $data)
-                <option value="{{ $data->id }}">{{ $data->title }}</option>
-                @endforeach
-            </select>
-            <select name="is_active" class="form-control" data-filter>
-                <option value="">全部狀態</option>
-                <option value="1">上架</option>
-                <option value="0">下架</option>
-            </select>
-            <button type="button" class="btn btn-light btn-sm" data-clear><i class="fa fa-times"></i> 清除</button>
-            <a href="create" class="btn btn-gold btn-sm"><i class="fa fa-plus"></i> 新增產品</a>
+            <a href="../spec/list/{{ $productId }}" class="btn btn-outline btn-sm"><i class="fa fa-list-ul"></i> 產品規格</a>
+            <a href="../list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
         </div>
     </div>
-
+    <div class="admin-card-body">
+        <!-- 上傳檔案一定要加上 enctype="multipart/form-data" -->
+        <form action="../store" class="admin-form" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="productId" value="{{ $productId }}">
+            @csrf
+            @if ($errors->any())
+            <div class="alert alert-danger">
+                @foreach($errors->all() as $err)
+                <div>{{ $err }}</div>
+                @endforeach
+            </div>
+            @endif
+            <div class="form-group">
+                <label for="photos" class="form-label">上傳檔案（可一次選取多張圖）</label>
+                <!-- 
+                    multiple: 可選取多個
+                    name="photo[]": 陣列，儲存多張圖
+                    accept: 限定種類
+                -->
+                <input type="file" id="photos" name="photo[]" accept="image/jpeg, .jpg, .jpeg" class="form-control" multiple required onchange="checkFile()">
+                <p class="field-hint">限上傳 jpg, jpeg, 每張圖最大5MB</p>
+                <div id="msg"></div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary"><i class="fa fa-uplaod"> 上傳 </i></button>
+            </div>
+        </form>
+    </div>
     <div class="table-wrap">
         <table class="data-table admin-table">
             <thead>
                 <tr>
-                    <th>圖片</th>
-                    <th>編號</th>
-                    <th>名稱</th>
-                    <th>分類</th>
-                    <th>售價</th>
-                    <th>庫存</th>
-                    <th>標籤</th>
-                    <th>狀態</th>
+                    <th>圖檔</th>
+                    <th>檔名</th>
                     <th>操作</th>
                 </tr>
             </thead>
             <tbody>
-                @if (!empty($list) && sizeof($list)>0)
-                @foreach($list as $data)
-                <tr data-row data-product_category_id="1" data-is_active="1">
-                    <td>
-                        @if($data->firstPhoto())
-			    （!!1151119這裡有修改，配合productPhoto.php改動）
-                            <img src="{{ $data->firstPhoto()->small() }}">
-                        @else
-                        <div class="thumb-ph ph"><i class="fa fa-cube"></i></div>
-                        @endif
+                <!-- 顯示大圖方式：搜尋lightbox2，到gihub頁面下載Source code (zip) -->
+                <!-- 複製lightbox.min.js、lightbox.min.css到對應的public路徑，images資料夾整個複製到public內 -->
+                @forelse($list as $data)
+                <tr data-row>
+                    <td class="text-center">
+                        <a href="{{ $data->big() }}" data-lightbox="{{ $product->product_name }}" data-title="{{ $product->product_name }}">
+                            <img src="{{ $data->small() }}">
+                        </a>
                     </td>
-                    <td data-mark>{{ $data->product_no }}</td>
-                    <td data-mark>{{ $data->product_name }}</td>
-                    <td><span class="badge badge-brand" data-mark>{{ $data->types->title }}</span></td>
-                    <td class="num">NT$ {{ $data->sale_price }}</td>
-                    <td>{{ $data->qty }}</td>
-                    <td><span class="badge badge-green">{{ $data->labels->label }}</span></td>
-                    <td><span class="badge badge-green">上架</span></td>
-                    <td>
-                        <div class="actions"><a href="products-form.html?id=1" class="btn btn-outline btn-xs"><i class="fa fa-edit"></i> 修改</a><button type="button" class="btn btn-danger-outline btn-xs" data-delete data-name="旗艦系列 A1 精品"><i class="fa fa-trash"></i> 刪除</button></div>
+                    <td class="text-center">{{ $data->photo }}</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-danger-outline btn-xs" onclick="doDelete('{{ $data->id }}', this, '/admin/product/photo/delete')">
+                            <i class="fa fa-trash"></i> 刪除
+                        </button>
                     </td>
                 </tr>
-                @endforeach
-                @else
-                <tr data-empty class="hidden">
-                    <td colspan="9">
-                        <div class="empty-state"><i class="fa fa-search"></i>
-                            <p>找不到符合的資料</p>
-                        </div>
-                    </td>
+                @empty
+                <tr>
+                    <td colspan="3" class="text-center text-danger"><i class="fa fa-image"></i> 目前沒有產品圖</td>
                 </tr>
-                @endif
+                @endforelse
             </tbody>
         </table>
     </div>
-
-    <div class="admin-table-info">
-        <span>共 <b data-total>9</b> 筆</span>
-        <nav class="pagination">
-            <span class="disabled"><i class="fa fa-chevron-left"></i></span>
-            <span class="active">1</span>
-            <span class="disabled"><i class="fa fa-chevron-right"></i></span>
-        </nav>
-    </div>
 </div>
 @endsection
+
 
 **建立admin/product/product/create.blade.php
 （因為新增跟修改表單的部分都一樣，所以include("admin.product.form")）
@@ -956,3 +1076,355 @@ Route::group(["middleware" => "manager", "prefix" =>"admin/product"], function()
 **建立admin/product/product/edit.blade.php（未完）
 （沿用admin/product/product/create.blade.php）
 
+
+**建立admin/product/photo/list.blade.php
+@extends("admin.layout")
+@section("title", "產品圖")
+@section("content")
+<script>
+    function checkFile() {
+        const maxSize = 5 * 1024 * 1024; // 5MB
+        var file = document.getElementById("photos");
+        for (let i = 0; i < file.files.length; i++) {
+            if (file.files[$i].size > maxSize) {
+                $("#msg").html("<font color='red'>" + file.files[$i].name + " 超過5MB，請重新選擇檔案</font>");
+                // 將圖檔清空
+                $("#photos").val("");
+                return false;
+            }
+        }
+        return true;
+    }
+</script>
+
+<div class="admin-card" data-crud-list>
+    <div class="admin-card-header">
+        <h2><i class="fa fa-image"></i>產品圖:{{ $product->product_no }} {{ $product->product_name }}</h2>
+        <div class="admin-toolbar">
+            <a href="../../spec/list/{{ $productId }}" class="btn btn-outline btn-sm"><i class="fa fa-list-ul"></i> 產品規格</a>
+            <a href="../../product/list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        <!-- 上傳檔案一定要加上 enctype="multipart/form-data" -->
+        <form action="../store" class="admin-form" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="productId" value="{{ $productId }}">
+            @csrf
+            @if ($errors->any())
+            <div class="alert alert-danger">
+                @foreach($errors->all() as $err)
+                <div>{{ $err }}</div>
+                @endforeach
+            </div>
+            @endif
+            <div class="form-group">
+                <label for="photos" class="form-label">上傳檔案（可一次選取多張圖）</label>
+                <!-- 
+                    multiple: 可選取多個
+                    name="photo[]": 陣列，儲存多張圖
+                    accept: 限定種類
+                -->
+                <input type="file" id="photos" name="photo[]" accept="image/jpeg, .jpg, .jpeg" class="form-control" multiple required onchange="checkFile()">
+                <p class="field-hint">限上傳 jpg, jpeg, 每張圖最大5MB</p>
+                <div id="msg"></div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary"><i class="fa fa-uplaod"> 上傳 </i></button>
+            </div>
+        </form>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table admin-table">
+            <thead>
+                <tr>
+                    <th>圖檔</th>
+                    <th>檔名</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- 顯示大圖方式：搜尋lightbox2，到gihub頁面下載Source code (zip) -->
+                <!-- 複製lightbox.min.js、lightbox.min.css到對應的public路徑，images資料夾整個複製到public內 -->
+                @forelse($list as $data)
+                <tr data-row>
+                    <td class="text-center">
+                        <a href="{{ $data->big() }}" data-lightbox="{{ $product->product_name }}" data-title="{{ $product->product_name }}">
+                            <img src="{{ $data->small() }}">
+                        </a>
+                    </td>
+                    <td class="text-center">{{ $data->photo }}</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-danger-outline btn-xs" onclick="doDelete('{{ $data->id }}', this, '/admin/product/photo/delete')">
+                            <i class="fa fa-trash"></i> 刪除
+                        </button>
+                    </td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="3" class="text-center text-danger"><i class="fa fa-image"></i> 目前沒有產品圖</td>
+                </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endsection
+
+
+**建立admin/product/spec/list.blade.php
+@extends("admin.layout")
+@section("title", "產品規格")
+@section("content")
+<div class="admin-card" data-crud-list>
+    <div class="admin-card-header">
+        <h2><i class="fa fa-box-open"></i> 產品規格:{{ $product->product_no }} {{ $product->product_name }}</h2>
+        <div class="admin-toolbar">
+            <a href="/admin/product/spec/create/{{ $product->id }}" class="btn btn-success btn-sm"><i class="fa fa-list-ul"></i> 新增產品規格</a>
+            <a href="/admin/product/product/list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table admin-table">
+            <thead>
+                <tr>
+                    <th class="text-center">規格名稱</th>
+                    <th class="text-center">規格內容</th>
+                    <th class="text-center">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($list as $data)
+                    <tr data-row>
+                        <td class="text-center">{{ $data->title }}</td>
+                        <td class="text-center">{{ $data->content }}</td>
+                        <td class="text-center">
+                            <div class="actions">
+                                <a href="/admin/product/spec/edit/{{ $data->id }}" class="btn btn-success"><i class="fa fa-edit"></i> 修改</a>
+                                <button type="button" class="btn btn-danger btn-xs" onclick="doDelete('{{ $data->id }}', this, '/admin/product/spec/delete')"> 刪除</button>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3" class="text-center text-danger">目前無資料</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endsection
+
+
+**建立admin/product/spec/create.blade.php
+@extends("admin.layout")
+@section("title", "新增產品規格")
+@section("content")
+<div class="admin-card" data-crud-list>
+    <div class="admin-card-header">
+        <h2><i class="fa fa-image"></i> 新增產品規格:{{ $product->product_no }} {{ $product->product_name }}</h2>
+        <div class="admin-toolbar">
+            <a href="/admin/product/product/list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        <form class="admin-form" action="/admin/product/spec/store" method="post">
+            <input type="hidden" name="productId" value="{{ $product->id }}">
+            @csrf
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="title">規格名稱</label>
+                    <input type="text" id="title" name="title" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="content">規格內容</label>
+                    <input type="text" id="content" name="content" class="form-control" required>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"> 確定</i></button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endsection
+
+
+**建立admin/product/spec/edit.blade.php
+@extends("admin.layout")
+@section("title", "修改產品規格")
+@section("content")
+<div class="admin-card" data-crud-list>
+    <div class="admin-card-header">
+        <h2><i class="fa fa-image"></i>修改產品規格:{{ $product->product_no }} {{ $product->product_name }}</h2>
+        <div class="admin-toolbar">
+            <a href="/admin/product/product/list" class="btn btn-light btn-sm"><i class="fa fa-arrow-left"></i> 返回產品列表</a>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        <form class="admin-form" action="/admin/product/spec/update" method="post">
+            <input type="hidden" name="id" value="{{ $spec->id }}">
+            @csrf
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="title">規格名稱</label>
+                    <input type="text" id="title" name="title" class="form-control" required value="{{ $spec->title }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="content">規格內容</label>
+                    <input type="text" id="content" name="content" class="form-control" required value="{{ $spec->content }}">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"> 確定</i></button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endsection
+
+
+**public/css/style.css新增：
+(258行) .btn-success { background: var(--success); color: var(--white); }
+
+
+**搜尋lightbox2，到gihub頁面下載Source code (zip)
+  C:\Users\user\Downloads\lightbox2-2.12.0.zip\lightbox2-2.12.0\dist
+  複製lightbox.min.js、lightbox.min.css到對應的public路徑，images資料夾整個複製到public內
+**admin/layout引入：
+<link rel="stylesheet" href="/css/lightbox.min.css" />
+<script src="/js/lightbox.min.js"></script>
+
+
+**終端機： php artisan make:class Services/ImageService
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\UploadedFile;
+
+class ImageService
+{
+    public function __construct()
+    {
+        //
+    }
+
+    // 建構小圖
+    public static function makeThumb($src, $dest, $width)
+    {
+        $img = "";
+
+        // 如果沒有GD函式庫
+        if (!function_exists("imagecreatetruecolor")) {
+            // 複製大圖當作小圖
+            copy($src, $dest);
+            return;
+        }
+
+        // getimagesize: 取得圖檔的寬、高、類型
+        [$w, $h, $type] = getimagesize($src);
+
+        // 如果上傳的圖檔尺寸(寬)比縮小的還小
+        if ($w <= $width) {
+            // 用原始圖當作小圖
+            copy($src, $dest);
+            return;
+        }
+
+        switch ($type) {
+            case IMAGETYPE_JPEG:
+                $img = imagecreatefromjpeg($src);
+                break;
+            case IMAGETYPE_PNG:
+                $img = imagecreatefrompng($src);
+                break;
+            case IMAGETYPE_GIF:
+                $img = imagecreatefromgif($src);
+                break;
+        }
+
+        /*
+            計算新的寬度(等比例)
+            intval: 取整數，例如intval(3.9)=3
+            如果原始圖為800*600，縮成寬300，height=600*300/800=225
+        */
+        $height = intval($h * $width / $w);
+
+        /*
+            建立新的空白圖，再把原始圖縮小後，放入空白圖中
+            imagecreatetruecolor: 建立一個新的真彩色圖檔
+        */
+        $thumb = imagecreatetruecolor($width, $height);
+
+        // 設定圖檔的混合模式，false表示不進行混和顏色
+        imagealphablending($thumb, false);
+
+        /*
+            保留透明度
+            imagealphablending與imagesavealpha: 目的是確保在縮小png, gif 圖檔時，能保留透明背景，不會變成黑色或其他顏色
+        */
+        imagesavealpha($thumb, true);
+
+        /*
+            依比例縮小並複製圖檔
+            imagecopyresampled: 將原始圖檔縮小後，複製到新的圖檔中，並進行抗鋸齒處理，使縮小的圖檔更加平滑
+            $thumb: 縮小後的圖檔
+            $img: 原始圖
+            0,0,0,0: 前兩個0是目標圖的起始位置(從左上角)，x,y座標；後兩個0是原始圖的起始位置(從左上角)，x,y座標
+            $width, $height: 縮小圖後的尺寸
+            $w, $h: 原始圖的尺寸
+        */
+        imagecopyresampled($thumb, $img, 0, 0, 0, 0, $width, $height, $w, $h);
+
+        // 依原始圖類型存檔
+        switch ($type) {
+            case IMAGETYPE_JPEG:
+                // 85: 存檔的品質，數字越大品質越好，檔案也越大；品質: 0~100
+                imagejpeg($thumb, $dest, 85);
+                break;
+            case IMAGETYPE_PNG:
+                imagepng($thumb, $dest);
+                break;
+            case IMAGETYPE_GIF:
+                imagegif($thumb, $dest);
+                break;
+        }
+    }
+
+    public static function saveWithThumb(UploadedFile $file, $folder, $width = 300)
+    {
+        /*
+            strtolower: 將文字轉換為小寫
+            getClientOriginalExtension: 上傳圖檔的副檔名(不含.)
+        */
+        $ext = strtolower($file->getClientOriginalExtension());
+
+        /*
+            變更上傳圖檔的檔名
+            uniqid: 產出唯一的識別碼
+            fileName: 例如20261125_123abc.jpg
+        */
+        $fileName = date("Ymd") . "_" . uniqid() . "." . $ext;
+
+        $bigPath = public_path($folder);
+
+        // php 在上傳檔案時，會先儲存在伺服器的暫存資料夾(如tmp)；move: 將檔案由暫存資料夾搬移到指定資料夾
+        $file->move($bigPath, $fileName);
+
+        $thumbPath = public_path($folder . "/S");
+        if (!is_dir($thumbPath)) {
+            /*
+                true: 如果上層資料夾不存在，會在建立資料夾時，同時建立上層資料夾，例如:public/product/S，如果沒有public/product資料夾，會同時建立public/product及public/product/S兩個資料夾
+                0755: 權限，八進位數字；755: 第一個數字為擁有者(Owner)，第二個數字為群組(Group)，第三個數字為其他人(Other)
+                讀取(Read, 代號r) = 4，寫入(Write, 代號w) = 2，執行(Execute, 代號x) = 1;
+                7: 可讀寫及執行；5: 讀及執行
+                mkdir: 建立資料夾
+            */
+            mkdir($thumbPath, 0775, true);
+        }
+
+        self::makeThumb($bigPath . "/" . $fileName, $thumbPath . "/" . $fileName, $width);
+        return $fileName;
+    }
+}

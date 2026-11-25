@@ -1,0 +1,50 @@
+---Controller---
+****建立ProductController：php artisan make:controller Front/ProductController
+<?php
+
+namespace App\Http\Controllers\Front;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product\Product;
+use App\Models\Product\ProductType;
+use Illuminate\Http\Request;
+
+class ProductController extends Controller
+{
+    public function list(Request $req){
+        $sql = Product::with(["types", "labels", "photos"]);
+
+        // 如果有選類別
+        if (!empty($req->typeId)){
+            $sql->where("type_id", $req->type_id);
+        }
+
+        // 如果有在搜尋輸入關鍵字
+        if (!empty($req->keyword)){
+            $sql->where(function ($q) use ($req){
+                $q->where("product_no", "like", "%" . $req->keyword . "%")
+                ->orWhere("porduct_name", "like", "%" . $req->keyword . "%")
+                ->orWhere("title", "like", "%" . $req->keyword . "%");
+            });
+        }
+
+        // withQueryString: 如果有搜尋，保留原本的搜尋資料
+        $list = $sql->paginate(12)->withQueryString();
+        $types = ProductType::get();
+
+        return view("front.product.list", compact("list", "types"));
+    }
+}
+
+
+
+---路由---
+****web.php：
+（如果取product，會讀到public/product，因此用products）
+Route::get("products", [ProductController::class, "list"]);
+
+
+
+---view---
+****新增front/product/list
+（引用products-list.html）
