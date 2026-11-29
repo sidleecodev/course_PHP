@@ -1,6 +1,6 @@
 # PHP／Laravel 提問與易混淆觀念 06
 
-> 更新：2026-11-22。
+> 更新：2026-11-29。保留先前問答，新增產品規格與圖片管理兩天的問答（第 11～15 節）。
 > 範圍：[[06.產品]]。整理前一輪第 4 天保留的產品問答，以及這次的後臺分類列表與圖片、規格關聯練習。
 
 ## 1. 從網址追到畫面
@@ -77,7 +77,7 @@
 
 | 你的問題／混淆 | 釐清 |
 | --- | --- |
-| 為何把老師 store 的提示與轉址改掉？ | 曾為驗收暫時改成回產品列表；最後依你要求保留老師目的地與訊息，只修正 list 和 id 之間少掉的 /。圖片管理本身仍空白。 |
+| 為何把老師 store 的提示與轉址改掉？ | 曾為驗收暫時改成回產品列表；最後依你要求保留老師目的地與訊息，只修正 list 和 id 之間少掉的 /。當時圖片管理尚空白；本次已完成 list/store/delete，見 [[06.產品]]。 |
 | 沒有 save 會存嗎？ | 不會。fill 只改 PHP 產品物件，save 才寫資料庫。 |
 | fill 是讀資料庫欄位填入嗎？ | 不是。右邊 $req 讀這次送來的表單值，左邊 $product 是要填入的產品物件。 |
 | 為什麼不直接寫在 store？ | 可以，功能相同。抽出 fill 讓新增和未來修改能共用填值邏輯。 |
@@ -128,3 +128,76 @@
 | 重啟後仍登入 | 不表示沒重啟；Session 未必因重啟開發伺服器而清除。 |
 
 查金鑰只檢查是否存在，不印值；暫時的 dd 使用完要移除。原請求金鑰及附件的真實金鑰不納入筆記。
+
+
+## 11. 規格查詢、產品清單與物件
+
+| 問題／回答 | 釐清 |
+| --- | --- |
+| getSpec 為什麼不用 find？ | find(7) 找 product_spec 主鍵 id=7 的單筆規格；where("productId",7)->get() 找產品7的所有規格，兩個編號指不同東西。 |
+| 為什麼額外寫 getSpec / getList？ | 老師自訂方法包住查詢，方便重用、命名與集中修改。不是 Laravel 規定；簡單查詢也能直接寫在 Controller。 |
+| getList 一般方法為何先 new？ | 未宣告 static，需透過物件呼叫。new ProductPhoto 建立 PHP 物件，getList 只查詢，沒有 save，不會多資料庫紀錄。 |
+| ProductType::get 的 types 與 Product::with 的 list？ | types 是所有類別，供下拉選單；list 是當頁最多10筆產品及預載的 types/labels/photos 關聯，附帶分頁資訊。with 不篩產品，也不是只選這三個欄位。 |
+| Product::find($req->productId) 做什麼？ | 從 product 表依主鍵找現有產品，交給新增表單顯示名稱、填產品編號。 |
+| new ProductSpec 做什麼？ | 在 PHP 準備新的規格物件，填 productId/title/content 後 save 才新增資料庫紀錄。 |
+| 新增的網址沒有產品編號，後端怎麼知道？ | hidden name="productId" 決定傳送名稱，value 決定產品編號值；store 用 req->productId 讀，並非 req->id，也不是自動加到網址。 |
+| 修改為什麼 find 而非 new？ | 要取得既有的那筆規格，再更新；new 不會自動連到原紀錄。 |
+| 只用 JS remove，重整後會如何？ | 會再出現。移除當前 HTML 不影響資料庫，重整又會查出原資料。 |
+
+## 12. 圖片網址與 Lightbox
+
+以 productId=7、圖片 photo=cup.jpg 為例：
+
+| 程式／現象 | 意思 |
+| --- | --- |
+| 圖片列表的 data | 一筆 ProductPhoto 物件；product 是一筆 Product 物件 |
+| data->small() | 組出 /product/S/cup.jpg，讓 img 顯示縮圖 |
+| data->big() | 組出 /product/cup.jpg，給 a 的 href 開原圖 |
+| data-lightbox="保溫杯" | 相同值的連結成一組，可在 Lightbox 切換；是 HTML 屬性，不是 CSS class |
+| data-title="保溫杯" | 彈窗的圖片說明 |
+| 點圖跳圖片網址 | href 有效，但 Lightbox 未成功接手。核對檔案、jQuery 先於 Lightbox；本次修復成功，未鎖定唯一原因。 |
+| big / small 是否產圖？ | 不會，只回傳網址。原圖與縮圖要由 ImageService 實際儲存。 |
+
+## 13. 上傳欄位、files 與錯誤訊息
+
+| 問題 | 釐清 |
+| --- | --- |
+| multiple 與 photo[]？ | multiple 允許一次選多個；name="photo[]" 將檔案以陣列形式送後端，兩者用途不同。 |
+| file 是什麼？ | JS 的 file 代表 id=photos 那個「選擇檔案」欄位，不是單一圖片；沒選檔時欄位仍存在。名稱是自訂。 |
+| files 哪裡來？ | 瀏覽器提供的欄位屬性，FileList 包含使用者選取的檔案。files[0] 第一個，length 是數量。 |
+| 老師 [$i] 為何不行？ | 宣告的是 let i，必須用 files[i]。JS 可命名 $i，但它與 i 是不同變數；PHP 才要求變數前有 $。 |
+| size 與 name？ | File 的屬性。size 讀 byte 大小，name 讀檔名；不會自己顯示畫面，需用 html 等寫入。 |
+| return false / true？ | 表示檢查失敗／通過並結束函式；目前 onchange="checkFile()" 沒用回傳值控制送出。清空靠 .val("")，false 本身不是自動擋上傳。 |
+| errors 區塊防什麼錯？ | 它顯示後端驗證訊息，不自行驗證，也不顯示所有程式例外。老師 store 沒寫驗證時，不會自動產生圖片大小／格式錯誤。 |
+| errors 哪裡來？ | Laravel web Middleware 將 Session 錯誤提供給 View，不用 compact。通常沒有驗證錯誤時也有這個空物件。 |
+| any / all / err？ | any 判斷有沒有錯，all 回傳全部訊息陣列；err 是 foreach 每輪訊息，名稱自取。 |
+| 超過5MB測試？ | 使用者明確要求跳過，不能記為已測試通過。前端 accept 與大小檢查不代替後端驗證。 |
+
+## 14. ImageService、GD 與存檔
+
+| 問題／混淆 | 釐清 |
+| --- | --- |
+| 沒有 GD 是什麼？ | PHP 未安裝或未啟用圖片處理擴充。function_exists 檢查需要的函式；本次為 true。老師缺 GD 時 copy 原圖，不會真的縮小。 |
+| saveWithThumb 的 file 和 JS file 相同？ | 不是。PHP $file 是收到的 UploadedFile 物件；JS file 是瀏覽器選檔欄位。 |
+| 呼叫 makeThumb 實際做什麼？ | 依位置傳原圖完整路徑、縮圖完整路徑、目標寬度，執行縮圖程式，完成後回到 saveWithThumb 下一行。 |
+| dest 是什麼？ | 自訂的目的地參數，裝縮圖完整硬碟路徑與檔名，不是圖片本身。src 是來源路徑。 |
+| thumb 是檔案了嗎？ | 建畫布與 resample 後，它代表記憶體中的圖片，還沒寫硬碟。imagejpeg 才輸出 JPEG 檔。 |
+| imagejpeg($thumb,$dest,85)？ | 將記憶體圖片以品質85寫入 dest 路徑；85 不是尺寸。不是 Model save，也不寫資料庫。 |
+| 寬800高600縮寬80？ | 新高度600×80÷800=60，結果80×60，原圖保留。原圖夠小時直接 copy，不放大。 |
+| HTML width=80 與真的縮圖？ | HTML 只改顯示尺寸，仍下載原始檔；縮圖通常更小，可減少傳輸量、改善列表載入。 |
+| 已存圖片，但沒 save 資料庫會顯示嗎？ | 這個列表不會自動掃硬碟。它查 product_photo，所以缺紀錄就不會顯示新圖。 |
+| new 為何放 foreach 裡？ | 每張圖建立一個新的 Model，分別 save 一筆；不是只改同一筆圖片紀錄。 |
+
+## 15. 刪除：硬碟、資料庫與畫面
+
+| 問題 | 釐清 |
+| --- | --- |
+| ProductPhoto::path 與 public_path(...)？ | 前者只有 product 相對路徑；後者得到專案/public/product 完整硬碟路徑，避免依賴 PHP 工作目錄。 |
+| 相對路徑一定錯？ | 不一定。工作目錄在 public 時可能正確；在專案根目錄時會查成專案/product，找不到真正圖片。 |
+| is_file / unlink / delete？ | is_file 檢查硬碟檔案，unlink 刪硬碟檔；Model delete 刪資料庫紀錄。前端 remove 刪當前 HTML。 |
+| 只 delete 不 unlink？ | 列表少掉紀錄，硬碟原圖和縮圖仍在，占用空間；資料庫刪除不自動刪這兩個檔案。 |
+| 為什麼刪圖片傳圖片 id？ | 一個產品多張圖，productId 無法唯一指定某張；圖片 id 才鎖定這筆紀錄。 |
+
+### 本次實測結果
+
+規格 CRUD、多圖上傳、原圖與縮圖檔、Lightbox、圖片刪除（畫面／硬碟／資料庫）均經使用者確認成功。5MB 測試跳過。產品本身修改刪除與額外未教驗證不算完成。
