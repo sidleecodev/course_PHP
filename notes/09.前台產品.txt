@@ -1,3 +1,5 @@
+owasp top 10 資安十大弱點
+
 ---Controller---
 ****建立ProductController：php artisan make:controller Front/ProductController
 <?php
@@ -20,11 +22,13 @@ class ProductController extends Controller
         }
 
         // 如果有在搜尋輸入關鍵字
+        // SELECT * FROM product WHERE typeId = 1 AND (WHERE product_no = 123 or title = xxx)
+        // 這段寫法與sql injection有關
         if (!empty($req->keyword)){
             $sql->where(function ($q) use ($req){
                 $q->where("product_no", "like", "%" . $req->keyword . "%")
-                ->orWhere("porduct_name", "like", "%" . $req->keyword . "%")
-                ->orWhere("title", "like", "%" . $req->keyword . "%");
+                  ->orWhere("porduct_name", "like", "%" . $req->keyword . "%")
+                  ->orWhere("title", "like", "%" . $req->keyword . "%");
             });
         }
 
@@ -34,6 +38,13 @@ class ProductController extends Controller
 
         return view("front.product.list", compact("list", "types"));
     }
+
+    public function detail(Request $req){
+        // findOrFail: 找不到時顯示404頁面
+        // with: 同時將類別、標籤、圖檔一併查詢，避免在網頁中每一筆資料要再分別查詢類別、標前、圖檔，提升查詢效能
+        $product = Product::with(["types", "labels", "photos"])->findOrFail($req->productId);
+        return view("front.product.detail", compact("product"));
+    }
 }
 
 
@@ -41,10 +52,406 @@ class ProductController extends Controller
 ---路由---
 ****web.php：
 （如果取product，會讀到public/product，因此用products）
-Route::get("products", [ProductController::class, "list"]);
+// 因為這個網頁中既有get(讀取資料)也有post(送出關鍵字)，所以用any
+Route::any("products/{typeId?}", [ProductController::class, "list"]);
+Route::get("products/detail/{productId}", [ProductController::class, "detail"]);
 
 
 
 ---view---
-****新增front/product/list
+****新增front/product/list.blade.php
 （引用products-list.html）
+@extends("front.layout")
+@section("title", "產品介紹")
+@section("content")
+<div class="page-hero">
+    <div class="container">
+        <h1><i class="fa fa-box-open"></i>產品介紹</h1>
+        <div class="breadcrumb"><a href="/">首頁</a> <i class="fa fa-chevron-right"></i> 產品介紹</div>
+    </div>
+</div>
+
+<div class="section">
+    <div class="container">
+        <div class="list-toolbar">
+            <div class="cat-tabs">
+                <a href="/products" class="cat-tab {{ empty(request('typeId')) ? 'active' : '' }}">全部</a>
+                @foreach($types as $data)
+                <a href="/products/{{ $data->id }}" class="cat-tab {{ request('typeId') == $data->id ? 'active' : '' }}">{{ $data->title }}</a>
+                @endforeach
+            </div>
+            <form class="search-box" method="get" action="/products">
+                @csrf
+                <input type="hidden" name="typeId" value="{{ request('typeId') }}">
+                <i class="fa fa-search"></i>
+                <input type="search" class="form-control" id="keyword" name="keyword" placeholder="搜尋產品名稱或編號" value="{{ request('keyword') }}" />
+            </form>
+        </div>
+
+        <div class="product-grid" id="product-grid">
+            {{--
+                迴圈
+                1. foreach
+                2. for
+                3. while
+                4. do while
+            --}}
+            @foreach($list as $data)
+            <a href="/products/detail/{{ $data->id }}" class="product-card" data-cat="cat1">
+                <div class="product-img ph">
+                    @if ($data->firstPhoto())
+                        {{-- ProductPhoto.php那邊新增middle()，解決小圖small()失真問題 --}}
+                        <img src="{{ $data->firstPhoto()->middle() }}" alt="{{ $data->product_name }}">
+                    @else
+                    <i class="fa fa-cube"></i>
+                    @endif
+                    @if ($data->labels)
+                    <span class="product-badge">{{ $data->labels->label }}</span>
+                    @endif
+                </div>
+                <div class="product-info">
+                    <div class="product-cat">{{ $data->types->title }}</div>
+                    <div class="product-title">{{ $data->product_name }}</div>
+                    <div class="product-no">NO. {{ $data->product_no }}</div>
+                    {{-- number_format: 數字格式化，每三位數就有一個"," --}}
+                    <div class="product-price"><span class="price-now">NT$ {{ number_format($data->sale_price) }}</span><span class="price-was">NT$ {{ number_format($data->price) }}</span></div>
+                </div>
+            </a>
+            @endforeach
+
+            {{-- for迴圈寫法，主要是把$data換成$list[$i]
+            @for($i=0; $i<count($list); $i++)
+            <a href="/products/detail/{{ $list[$i]->id }}" class="product-card" data-cat="cat1">
+                <div class="product-img ph">
+                    @if ($list[$i]->firstPhoto())
+                        <img src="{{ $list[$i]->firstPhoto()->middle() }}" alt="{{ $list[$i]->product_name }}">
+                    @else
+                    <i class="fa fa-cube"></i>
+                    @endif
+                    @if ($list[$i]->labels)
+                    <span class="product-badge">{{ $list[$i]->labels->label }}</span>
+                    @endif
+                </div>
+                <div class="product-info">
+                    <div class="product-cat">{{ $list[$i]->types->title }}</div>
+                    <div class="product-title">{{ $list[$i]->product_name }}</div>
+                    <div class="product-no">NO. {{ $list[$i]->product_no }}</div>
+                    <div class="product-price"><span class="price-now">NT$ {{ number_format($list[$i]->sale_price) }}</span><span class="price-was">NT$ {{ number_format($list[$i]->price) }}</span></div>
+                </div>
+            </a>
+            @endfor
+             --}}
+        </div>
+        {{--
+            判斷是否沒有資料
+            1. if (empty($list))
+            2. if (sizeof($list) <= 0)
+            3. if (count($list) <= 0)
+            4. if ($list->isEmpty())
+        --}}
+        @if ($list->isEmpty())
+        <div class="empty-state hidden" id="empty-state"><i class="fa fa-search"></i>
+            <p>找不到符合的產品</p>
+        </div>
+        @endif
+
+        <!-- 分頁 -->
+        {{ $list->links() }}
+
+        <!--
+        <div class="pagination">
+            <span class="disabled"><i class="fa fa-chevron-left"></i></span>
+            <span class="active">1</span>
+            <a href="#">2</a>
+            <a href="#">3</a>
+            <a href="#"><i class="fa fa-chevron-right"></i></a>
+        </div>
+        -->
+    </div>
+</div>
+@endsection
+
+
+****新增front/product/detail.blade.php
+（引用products-detail.html）
+@extends("front.layout")
+@section("title", "[產品明細]" . $product->product_name)
+@section("content")
+<div class="page-hero compact">
+    <div class="container">
+        <div class="breadcrumb">
+            <a href="/">首頁</a> <i class="fa fa-chevron-right"></i>
+            <a href="/products">產品介紹</a> <i class="fa fa-chevron-right"></i>
+            @if ($product->types)
+            <a href="/products/{{ $product->typeId }}">{{ $product->types->title }}</a> <i class="fa fa-chevron-right"></i>
+            @endif
+            {{ $product->product_name }}
+        </div>
+    </div>
+</div>
+
+<div class="section">
+    <div class="container">
+        <div class="product-detail">
+            <!-- 圖片區 -->
+            <div class="gallery">
+                <div class="gallery-main ph">
+                    @if ($product->photos->count()>0)
+                        <img id="main-img" src="{{ $product->firstPhoto()->big() }}" alt="{{ $product->product_name }}">
+                    @else
+                    <i class="fa fa-cube" id="main-icon"></i>
+                    @endif
+                </div>
+                @if ($product->photos->count()>1)
+                <div class="thumbs-wrap">
+                    <div class="thumbs">
+                        {{-- 
+                            html中的data-xxx，對應到javascript中的dataset.xxx，
+                            例如data-big在javascript中用dataset.big
+                            data-small在javascript中用dataset.small
+                        --}}
+                        @foreach ($product->photos as $i => $data)
+                        <div class="gallery-thumb ph {{ $i == 0 ? 'active' : '' }}" data-big="{{ $data->big() }}" onclick="switchImg(this)">
+                            <img src="{{ $data->small() }}">
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+                @endif
+            </div>
+
+            <!-- 商品資訊 -->
+            <div>
+                @if ($product->types)
+                <span class="product-cat-tag">{{ $product->types->title }}</span>
+                @endif
+                @if ($product->labels)
+                <span class="prodcut-cat-tag" style="background: var(--danger); color:#fff">{{ $product->labels->label }}</span>
+                @endif
+                <h1 class="product-title-lg">{{ $product->product_name }}</h1>
+                <p class="product-subtitle">{{ $product->title }}</p>
+                <p class="product-no-lg">商品編號：{{ $product->product_no }}</p>
+
+                <div class="price-block">
+                    <span class="sale-price">NT$ {{ number_format($product->sale_price) }}</span>
+                    <span class="original-price">NT$ {{ number_format($product->price) }}</span>
+                </div>
+
+                @if ($product->spec->count()>0)
+                <div class="spec-title"><i class="fa fa-list-ul"></i> 產品規格</div>
+                <table class="spec-table">
+                    @foreach($product->specs as $data)
+                    <tr>
+                        <td>{{ $data->title }}</td>
+                        <td>{{ $data->content }}</td>
+                    </tr>
+                    @endforeach
+                </table>
+                @endif
+                <div class="qty-cart">
+                    <div class="qty-ctrl lg">
+                        <button class="qty-btn" onclick="changeQty(-1)"><i class="fa fa-minus"></i></button>
+                        <input type="number" class="qty-num" id="qty" value="1" min="1" max="{{ $product->qty }}" oninput="changeQty(this.value)" />
+                        <button class="qty-btn" onclick="changeQty(1)"><i class="fa fa-plus"></i></button>
+                    </div>
+                    <button class="btn btn-gold btn-lg" onclick="addToCart()"><i class="fa fa-cart-plus"></i> 加入購物車</button>
+                    <a href="cart.html" class="btn btn-primary btn-lg"><i class="fa fa-shopping-cart"></i> 直接結帳</a>
+                </div>
+
+                <div class="product-perks">
+                    <span><i class="fa fa-truck"></i> 滿 NT$999 免運費</span>
+                    <span><i class="fa fa-undo"></i> 七天無理由退換</span>
+                    <span><i class="fa fa-shield-alt"></i> 正品保障</span>
+                </div>
+            </div>
+        </div>
+
+        @if ($product->content)
+        <div class="product-content">
+            <h3>商品說明</h3>
+            {!! $product->content !!}
+        </div>
+    </div>
+</div>
+<script>
+    function switchImg(thumb) {
+        document.querySelectorAll('.gallery-thumb').forEach(t => t.classList.remove('active'));
+        thumb.classList.add('active');
+        // dataset.big來自html中的data-big-xxx.jpg
+        // src: 圖檔來源路徑
+        document.getElementById('main-img').src = thumb.dataset.big;
+    }
+
+    function changeQty(delta) {
+        const input = document.getElementById('qty');
+        input.value = Math.min({{ $product->qty }}, Math.max(1, (parseInt(input.value) || 1) + delta));
+    }
+</script>
+@endsection
+
+
+****front/layout.blade.php
+（主要的修改是把底下購物車移到head）
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>@yield("title")</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <!-- 全站唯一共用 CSS -->
+  <link rel="stylesheet" href="/css/style.css" />
+  <script>
+    /* 加入購物車（示範） */
+    let cartCount = 0;
+    function addToCart(btn) {
+      updateCartBadge(++cartCount);
+      btn.classList.add('done');
+      btn.innerHTML = '<i class="fa fa-check"></i> 已加入';
+      setTimeout(() => { btn.classList.remove('done'); btn.innerHTML = '<i class="fa fa-cart-plus"></i> 加入購物車'; }, 1500);
+      showToast('已加入購物車！');
+    }
+
+    /*
+      加入購物車
+      1.要登入會員才可以
+        A.未登入過
+          a.先跳轉到登入頁，同時要記住剛才點的哪個產品及數量
+          b.登入後將加入購物車的產品及數量寫入購物車資料表
+          c.跳轉回原本產品明細頁
+        B.已登入過
+          a.將加入購物車的產品及數量寫入購物車資料表
+          b.如果購物車資料表沒有該會員、該產品資料，則新增一筆
+          c.如果購物車資料有該會員及該產品資料，則將數量相加
+      2.不用登入
+        A.要將所有點選加入購物車的產品及數量寫入購物車資料表，因為不知道是誰，只能記住sessionId
+        B.如果購物車資料表沒有該sessionId、該產品資料，則新增一筆
+        C.如果購物車資料表有該sessionId及該產品資料，則將數量相加
+        D.每次結帳時要另外填寫訂購人資料
+        E.要考量有人另開視窗，或者另開頁籤時，如何處理商品及數量
+    */
+  </script>
+
+</head>
+<body class="page-home">
+  <!-- ===== Topbar ===== -->
+  <div id="topbar">
+    <a href="/member"><i class="fa fa-user-circle"></i> 會員中心</a>
+    @if (empty(session()->get("userId")))
+    <span class="sep">|</span>
+    <a href="/member/login"><i class="fa fa-sign-in-alt"></i> 登入</a>
+    @endif
+    <span class="sep">|</span>
+    <a href="/member/register"><i class="fa fa-user-plus"></i> 加入會員</a>
+    <span class="sep">|</span>
+    <a href="/member/logout" onclick="return confirm('確定要登出？')"><i class="fa fa-sign-out-alt"></i> 登出</a>
+  </div>
+
+  <!-- ===== Navbar ===== -->
+  <nav id="navbar">
+    <a href="/" class="nav-logo">
+      <div class="logo-box">B</div>
+      <span class="logo-text">品牌名稱</span>
+    </a>
+    <ul class="nav-links">
+      <li>
+        <a href="/news"><i class="fa fa-newspaper"></i> 最新消息</a>
+        <ul class="dropdown">
+          <li><a href="news-list.html?cat=1">公司公告</a></li>
+          <li><a href="news-list.html?cat=2">活動資訊</a></li>
+          <li><a href="news-list.html?cat=3">產品動態</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="/product"><i class="fa fa-box-open"></i> 產品介紹</a>
+        <ul class="dropdown">
+          <li><a href="products-list.html?cat=1">系列一</a></li>
+          <li><a href="products-list.html?cat=2">系列二</a></li>
+          <li><a href="products-list.html?cat=3">系列三</a></li>
+        </ul>
+      </li>
+      <li><a href="/milestone"><i class="fa fa-history"></i> 大事記</a></li>
+      <li><a href="/about"><i class="fa fa-building"></i> 關於我們</a></li>
+      <li><a href="/member/home"><i class="fa fa-user"></i> 會員中心</a></li>
+    </ul>
+    <a href="cart.html" class="nav-cart">
+      <i class="fa fa-shopping-cart"></i>
+      <span>購物車</span>
+      <span class="cart-badge" id="cart-badge">0</span>
+    </a>
+    <button class="nav-toggle" onclick="toggleNav()" aria-label="選單"><i class="fa fa-bars"></i></button>
+  </nav>
+
+  <!-- ===== Main Content ===== -->
+  <main id="content-wrap">
+    @yield("content")
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <div class="logo-box">B</div>
+        <p>提供優質產品與服務<br>您的信賴之選</p>
+        <div class="footer-social">
+          <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+          <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+          <a href="#" aria-label="LINE"><i class="fab fa-line"></i></a>
+        </div>
+      </div>
+      <div class="footer-col">
+        <h4>快速連結</h4>
+        <ul>
+          <li><a href="/about">關於我們</a></li>
+          <li><a href="/news">最新消息</a></li>
+          <li><a href="/products">產品介紹</a></li>
+          <li><a href="/milestone">大事記</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>會員服務</h4>
+        <ul>
+          <li><a href="/member">會員登入</a></li>
+          <li><a href="/register">加入會員</a></li>
+          <li><a href="/member/home">會員中心</a></li>
+          <li><a href="/cart">購物車</a></li>
+        </ul>
+      </div>
+      <div class="footer-col contact">
+        <h4>聯絡資訊</h4>
+        <ul>
+          <li><i class="fa fa-map-marker-alt"></i> 台灣某市某區某路一號</li>
+          <li><i class="fa fa-phone"></i> 02-1234-5678</li>
+          <li><i class="fa fa-envelope"></i> info@example.com</li>
+          <li><i class="fa fa-clock"></i> 週一至週五 09:00–18:00</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2025 品牌名稱. All rights reserved.</span>
+      <span>隱私權政策 | 服務條款</span>
+    </div>
+  </footer>
+
+  <button id="back-top" aria-label="回頂端"><i class="fa fa-chevron-up"></i></button>
+  <script src="/js/main.js"></script>
+  <script>
+
+    /* Hero 輪播 */
+    let heroIndex = 0, heroTimer = null;
+    const totalSlides = document.querySelectorAll('.hero-slide').length;
+    function heroGo(n) {
+      heroIndex = (n + totalSlides) % totalSlides;
+      document.getElementById('heroSlides').style.transform = `translateX(-${heroIndex * 100}%)`;
+      document.querySelectorAll('.hero-dot').forEach((d, i) => d.classList.toggle('active', i === heroIndex));
+      clearInterval(heroTimer);
+      heroTimer = setInterval(() => heroMove(1), 5000);
+    }
+    function heroMove(dir) { heroGo(heroIndex + dir); }
+    heroGo(0);
+  </script>
+</body>
+</html>
+

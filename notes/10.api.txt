@@ -1,0 +1,318 @@
+bootstrap/app.php
+
+多一行：
+api: __DIR__.'/../routes/api.php',
+
+<?php
+
+use App\Http\Middleware\CheckManager;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            "manager" => CheckManager::class
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        //
+    })->create();
+
+
+
+-----路由-----
+新增route/api.php
+<?php
+
+use App\Http\Controllers\Api\ApiProductController;
+use Illuminate\Support\Facades\Route;
+
+Route::get("product/types", [ApiProductController::class, "types"]);
+Route::get("product", [ApiProductController::class, "list"]);
+Route::get("product/detail/{productId}", [ApiProductController::class, "detail"]);
+
+
+-----controller-----
+新增ApiProductController：php artisan make:controller Api/ApiProductController
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product\Product;
+use App\Models\Product\ProductType;
+use Illuminate\Http\Request;
+
+class ApiProductController extends Controller
+{
+    public function types(){
+        return response()->json(ProductType::get());
+    }
+
+    public function list(Request $req){
+        $sql = Product::with(["types", "labels", "photos"]);
+
+        // 如果有選類別
+        if (!empty($req->typeId)){
+            $sql->where("type_id", $req->type_id);
+        }
+
+        // 如果有在搜尋輸入關鍵字
+        if (!empty($req->keyword)){
+            $sql->where(function ($q) use ($req){
+                $q->where("product_no", "like", "%" . $req->keyword . "%")
+                  ->orWhere("porduct_name", "like", "%" . $req->keyword . "%")
+                  ->orWhere("title", "like", "%" . $req->keyword . "%");
+            });
+        }
+
+        $list = $sql->paginate(12);
+
+
+    }
+}
+
+
+=========================以上都是在原本的專案下project1151013執行=========================
+
+-----vue-----（自行新增新的vscode視窗，進入vue的資料夾project1151118）
+
+請在 D:\course_PHP\vue\project1151118 執行終端機
+啟動vue：npm run serve
+打包：npm run build（會出現dist資料夾，複製裡面的資料夾，貼到上線的網站就可以跑）
+
+
+**C:\xampp\apache\conf\extra\httpd-vhosts.conf（這檔案先暫時不要進行以下修改）
+第36行以下改為
+<VirtualHost *:81>
+    ##ServerAdmin webmaster@dummy-host2.example.com
+    DocumentRoot "C:/xampp/web2"
+    AllowOverride All
+    Require all granted
+    ##ServerName dummy-host2.example.com
+    ##ErrorLog "logs/dummy-host2.example.com-error.log"
+    ##CustomLog "logs/dummy-host2.example.com-access.log" common
+</VirtualHost>
+
+
+**C:\xampp\apache\conf\httpd.conf
+第61行新增 Listen 81
+第229行新增 ServerName localhost:81
+
+
+**新增C:\xampp\web2
+把D:\course_PHP\vue\project1151118\dist裡全部的檔案貼到目前的資料夾
+重啟XAMPP的apache，要看到是81 port
+
+
+**要連到後端用
+先安裝axios：npm install axios
+
+
+
+
+
+****src/App.vue
+<template>
+  <router-view />
+</template>
+
+
+****public/index.html
+<!DOCTYPE html>
+<html lang="">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <link rel="icon" href="<%= BASE_URL %>favicon.ico">
+    <title>網站名稱</title>
+    <link rel="stylesheet" href="/css/style.css">
+  </head>
+  <body>
+
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
+
+
+****新增src/views/Layout.vue
+（引用index.html中body的部分）
+當中套樣版的部分用<router-view />（Laravel那邊是@yield("content")）
+頭尾都加<template></template>
+<template>
+  <!-- ===== Topbar ===== -->
+  <div id="topbar">
+    <a href="member.html"><i class="fa fa-user-circle"></i> 會員中心</a>
+    <span class="sep">|</span>
+    <a href="login.html"><i class="fa fa-sign-in-alt"></i> 登入</a>
+    <span class="sep">|</span>
+    <a href="register.html"><i class="fa fa-user-plus"></i> 加入會員</a>
+    <span class="sep">|</span>
+    <a href="login.html" onclick="return confirm('確定要登出？')"><i class="fa fa-sign-out-alt"></i> 登出</a>
+  </div>
+
+  <!-- ===== Navbar ===== -->
+  <nav id="navbar">
+    <a href="index.html" class="nav-logo">
+      <div class="logo-box">B</div>
+      <span class="logo-text">品牌名稱</span>
+    </a>
+    <ul class="nav-links">
+      <li>
+        <a href="news-list.html"><i class="fa fa-newspaper"></i> 最新消息</a>
+        <ul class="dropdown">
+          <li><a href="news-list.html?cat=1">公司公告</a></li>
+          <li><a href="news-list.html?cat=2">活動資訊</a></li>
+          <li><a href="news-list.html?cat=3">產品動態</a></li>
+        </ul>
+      </li>
+      <li>
+        <a href="products-list.html"><i class="fa fa-box-open"></i> 產品介紹</a>
+        <ul class="dropdown">
+          <li><a href="products-list.html?cat=1">系列一</a></li>
+          <li><a href="products-list.html?cat=2">系列二</a></li>
+          <li><a href="products-list.html?cat=3">系列三</a></li>
+        </ul>
+      </li>
+      <li><a href="milestone.html"><i class="fa fa-history"></i> 大事記</a></li>
+      <li><a href="about.html"><i class="fa fa-building"></i> 關於我們</a></li>
+      <li><a href="member.html"><i class="fa fa-user"></i> 會員中心</a></li>
+    </ul>
+    <a href="cart.html" class="nav-cart">
+      <i class="fa fa-shopping-cart"></i>
+      <span>購物車</span>
+      <span class="cart-badge" id="cart-badge">3</span>
+    </a>
+    <button class="nav-toggle" onclick="toggleNav()" aria-label="選單"><i class="fa fa-bars"></i></button>
+  </nav>
+
+  <!-- ===== Main Content ===== -->
+  <main id="content-wrap">
+    <router-view />
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <div class="logo-box">B</div>
+        <p>提供優質產品與服務<br>您的信賴之選</p>
+        <div class="footer-social">
+          <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+          <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+          <a href="#" aria-label="LINE"><i class="fab fa-line"></i></a>
+        </div>
+      </div>
+      <div class="footer-col">
+        <h4>快速連結</h4>
+        <ul>
+          <li><a href="about.html">關於我們</a></li>
+          <li><a href="news-list.html">最新消息</a></li>
+          <li><a href="products-list.html">產品介紹</a></li>
+          <li><a href="milestone.html">大事記</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>會員服務</h4>
+        <ul>
+          <li><a href="login.html">會員登入</a></li>
+          <li><a href="register.html">加入會員</a></li>
+          <li><a href="member.html">會員中心</a></li>
+          <li><a href="cart.html">購物車</a></li>
+        </ul>
+      </div>
+      <div class="footer-col contact">
+        <h4>聯絡資訊</h4>
+        <ul>
+          <li><i class="fa fa-map-marker-alt"></i> 台灣某市某區某路一號</li>
+          <li><i class="fa fa-phone"></i> 02-1234-5678</li>
+          <li><i class="fa fa-envelope"></i> info@example.com</li>
+          <li><i class="fa fa-clock"></i> 週一至週五 09:00–18:00</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2025 品牌名稱. All rights reserved.</span>
+      <span>隱私權政策 | 服務條款</span>
+    </div>
+  </footer>
+
+  <button id="back-top" aria-label="回頂端"><i class="fa fa-chevron-up"></i></button>
+</template>
+
+
+****package.json
+第46行改為
+    "rules": {
+      "vue/multi-word-component-names" : "off"
+    }
+（取消檔案兩個字以上的命名規則）
+
+
+****新增src/views/Product.vue
+<template>產品頁</template>
+
+
+---路由---
+****src/router/index.js
+import { createRouter, createWebHistory } from "vue-router";
+import Layout from "@/views/Layout.vue";
+
+/*
+  啟動：npm run serve，也可以用npm run dev
+  上線前先打包：npm run build
+  然後將dist資料夾(不含dist這個資料夾)下的所有檔案都上傳到網站根目錄
+
+  路由：與Laravel的routes/web.php相同
+  @：相當於根目錄src
+  path：網址路徑
+  name：路由名稱，可以用名稱當作網址
+  component：載入要顯示的頁面
+  children：子頁面，會顯示在Layout.vue的<router-view />中
+  meta：類似Laravel中的@section("title", "產品介紹")
+  redirect：轉址
+
+  如果在終端機出現errors，可在另一個終端機輸入：npm run lint --fix，用來修正錯誤(有時只是排版問題)
+*/
+const routes = [
+  {
+    path: "/",
+    name: "home",
+    component: Layout,
+    children: [
+      { path: "", redirect: "/product" },
+      {
+        path: "product",
+        name: "productList",
+        component: () => import("@/views/Product.vue"),
+        meta: { title: "產品介紹" },
+      },
+    ],
+  },
+  {
+    path: "/about",
+    name: "about",
+    // route level code-splitting
+    // this generates a separate chunk (about.[hash].js) for this route
+    // which is lazy-loaded when the route is visited.
+    component: () =>
+      import(/* webpackChunkName: "about" */ "../views/AboutView.vue"),
+  },
+];
+
+const router = createRouter({
+  history: createWebHistory(process.env.BASE_URL),
+  routes,
+});
+
+export default router;

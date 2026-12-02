@@ -140,6 +140,12 @@ class ProductPhoto extends Model
         return "/" . self::path . "/" . $this->photo;
     }
 
+    // 中圖（避免前端的圖失真而新增的）
+    public function middle(){
+        return "/" . self::path . "/M/" . $this->photo;
+    }
+
+
     // 小圖
     public function small(){
         return "/" . self::path . "/S/" . $this->photo;
@@ -441,7 +447,8 @@ class ProductPhotoController extends Controller
 
     public function store(Request $req){
         foreach($req->file("photo") as $file){
-            $fileName = ImageService::saveWithThumb($file, ProductPhoto::path, 80);
+	    {{-- 新增一個參數300 --}}
+            $fileName = ImageService::saveWithThumb($file, ProductPhoto::path, 300, 80);
             $photo = new ProductPhoto();
             $photo->productId = $req->productId;
             $photo->photo = $fileName;
@@ -464,6 +471,10 @@ class ProductPhotoController extends Controller
 
         if (is_file($folder . "/S/" . $photo->photo)){
             unlink($folder . "/S/". $photo->photo);
+        }
+
+	if (is_file($folder . "/M/" . $photo->photo)){
+            unlink($folder . "/M/". $photo->photo);
         }
         // 這個是刪除資料表的
         $photo->delete();
@@ -1395,7 +1406,7 @@ class ImageService
         }
     }
 
-    public static function saveWithThumb(UploadedFile $file, $folder, $width = 300)
+    public static function saveWithThumb(UploadedFile $file, $folder, $middle=300, $small = 80)
     {
         /*
             strtolower: 將文字轉換為小寫
@@ -1416,6 +1427,8 @@ class ImageService
         $file->move($bigPath, $fileName);
 
         $thumbPath = public_path($folder . "/S");
+        $middlePath = public_path($folder . "/M");
+
         if (!is_dir($thumbPath)) {
             /*
                 true: 如果上層資料夾不存在，會在建立資料夾時，同時建立上層資料夾，例如:public/product/S，如果沒有public/product資料夾，會同時建立public/product及public/product/S兩個資料夾
@@ -1426,8 +1439,12 @@ class ImageService
             */
             mkdir($thumbPath, 0755, true);
         }
+        if (!is_dir($middlePath)) {
+            mkdir($middlePath, 0755, true);
+        }
 
-        self::makeThumb($bigPath . "/" . $fileName, $thumbPath . "/" . $fileName, $width);
+        self::makeThumb($bigPath . "/" . $fileName, $thumbPath . "/" . $fileName, $small);
+        self::makeThumb($bigPath . "/" . $fileName, $middlePath . "/" . $fileName, $middle);
         return $fileName;
     }
 }
