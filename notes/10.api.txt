@@ -117,6 +117,10 @@ class ApiProductController extends Controller
 先安裝axios：npm install axios
 
 
+**如果修改時終端機出錯，可能只是格式檢查沒有通過，大多執行
+npm run lint -- --fix
+就可以恢復正常
+
 
 
 
