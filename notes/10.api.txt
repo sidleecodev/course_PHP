@@ -1,3 +1,11 @@
+把public/product資料夾移到images: public/images/product
+相關路徑都要修改
+**Models/Product/ProductPhoto.php：
+    // 商品圖資料夾
+    const path = "images/product";
+
+
+
 bootstrap/app.php
 
 多一行：
@@ -29,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
 
 -----路由-----
+（1151208更新：注意有修改路由第二行）
 新增routes/api.php
 <?php
 
@@ -36,7 +45,7 @@ use App\Http\Controllers\Api\ApiProductController;
 use Illuminate\Support\Facades\Route;
 
 Route::get("product/types", [ApiProductController::class, "types"]);
-Route::get("product", [ApiProductController::class, "list"]);
+Route::get("product/{typeId?}", [ApiProductController::class, "list"]);
 Route::get("product/detail/{productId}", [ApiProductController::class, "detail"]);
 
 
@@ -75,8 +84,57 @@ class ApiProductController extends Controller
         }
 
         $list = $sql->paginate(12);
+        $data = [];
 
+        foreach($list as $product){
+            $data[] = $this->getData($product);
+        }
 
+        return response()->json([
+            "data" => $data,
+            "meta" => [
+                "current_page" => $list->currentPage(),
+                "last_page" => $list->lastPage(),
+                "total" => $list->total(),
+            ],
+        ]);
+    }
+
+    private function getData(Product $product){
+        $data = [
+            "id" => $product->id,
+            "product_no" => $product->no,
+            "product_name" => $product->product_name,
+            "title" => $product->title,
+            "content" => $product->content,
+            "typeId" => $product->typeId,
+            "labelId" => $product->labelId,
+            "price" => $product->price,
+            "sale_price" => $product->sale_price,
+            "qty" => $product->qty,
+            "types" => $product->types,
+            "labels" =>$product->labels,
+            "photo" => [],
+        ];
+
+        foreach($product->photos as $photo){
+            $data["photos"][] = [
+                "id" => $photo->id,
+                "photo" => $photo->photo,
+                "big" => $photo->big(),
+                "small" => $photo->small(),
+                "middle" => $photo->middle(),
+            ];
+        }
+
+        return $data;
+    }
+
+    public function detail(Request $req){
+        $product = Product::with(["types", "labels", "photos"])->find($req->productId);
+        $data = $this->getData($product);
+        $data["specs"] = $product->specs;
+        return response()->json($data);
     }
 }
 
@@ -118,12 +176,44 @@ class ApiProductController extends Controller
 
 
 **如果修改時終端機出錯，可能只是格式檢查沒有通過，大多執行
-npm run lint -- --fix
+npm run lint --fix
 就可以恢復正常
 
 
+**vue.config.js（設定前後端共用同個css）
+const { defineConfig } = require("@vue/cli-service");
+
+const LARAVEL = "http://127.0.0.1:8000";
+
+/*
+  module.exports: 模組輸出，Node.js的CommonJS模組語法（將設定內容輸出，讓VUE CLI可以讀取）
+  也就是將這些設定提供給其他程式使用
+*/
+module.exports = defineConfig({
+  // transpileDependencies: 讓javascript語法新舊版本相容
+  transpileDependencies: true,
+  devServer: {
+    port: 8080,
+    /*
+      proxy(代理伺服器): 通常前後端分離，前端呼叫後端api會有跨網域問題(CORS)，即使是相同IP，不同的port也會有
+      一般會需要經過認證
+      proxy的目的是讓瀏覽器以為是同一個網站，不需要token認證
+    */
+    proxy: {
+      "/api": { target: LARAVEL }, //呼叫api(因為後端api會自動在網址前面加上/api)
+      "/css": { target: LARAVEL }, //與Laravel後端共用css
+      "/images": { target: LARAVEL }, //後端圖檔路徑
+      /*
+      "/js": { target: LARAVEL }, 與Laravel後端共用js
+      "/product": { target: LARAVEL }, 產品圖(public/product)
+      */
+    },
+  },
+});
 
 
+
+-----src-----
 ****src/App.vue
 <template>
   <router-view />
@@ -142,9 +232,7 @@ npm run lint -- --fix
     <link rel="stylesheet" href="/css/style.css">
   </head>
   <body>
-
     <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
 
@@ -162,7 +250,9 @@ npm run lint -- --fix
     <span class="sep">|</span>
     <a href="register.html"><i class="fa fa-user-plus"></i> 加入會員</a>
     <span class="sep">|</span>
-    <a href="login.html" onclick="return confirm('確定要登出？')"><i class="fa fa-sign-out-alt"></i> 登出</a>
+    <a href="login.html" onclick="return confirm('確定要登出？')"
+      ><i class="fa fa-sign-out-alt"></i> 登出</a
+    >
   </div>
 
   <!-- ===== Navbar ===== -->
@@ -188,16 +278,24 @@ npm run lint -- --fix
           <li><a href="products-list.html?cat=3">系列三</a></li>
         </ul>
       </li>
-      <li><a href="milestone.html"><i class="fa fa-history"></i> 大事記</a></li>
-      <li><a href="about.html"><i class="fa fa-building"></i> 關於我們</a></li>
-      <li><a href="member.html"><i class="fa fa-user"></i> 會員中心</a></li>
+      <li>
+        <a href="milestone.html"><i class="fa fa-history"></i> 大事記</a>
+      </li>
+      <li>
+        <a href="about.html"><i class="fa fa-building"></i> 關於我們</a>
+      </li>
+      <li>
+        <a href="member.html"><i class="fa fa-user"></i> 會員中心</a>
+      </li>
     </ul>
     <a href="cart.html" class="nav-cart">
       <i class="fa fa-shopping-cart"></i>
       <span>購物車</span>
       <span class="cart-badge" id="cart-badge">3</span>
     </a>
-    <button class="nav-toggle" onclick="toggleNav()" aria-label="選單"><i class="fa fa-bars"></i></button>
+    <button class="nav-toggle" onclick="toggleNav()" aria-label="選單">
+      <i class="fa fa-bars"></i>
+    </button>
   </nav>
 
   <!-- ===== Main Content ===== -->
@@ -210,10 +308,14 @@ npm run lint -- --fix
     <div class="footer-grid">
       <div class="footer-brand">
         <div class="logo-box">B</div>
-        <p>提供優質產品與服務<br>您的信賴之選</p>
+        <p>提供優質產品與服務<br />您的信賴之選</p>
         <div class="footer-social">
-          <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
-          <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+          <a href="#" aria-label="Facebook"
+            ><i class="fab fa-facebook-f"></i
+          ></a>
+          <a href="#" aria-label="Instagram"
+            ><i class="fab fa-instagram"></i
+          ></a>
           <a href="#" aria-label="LINE"><i class="fab fa-line"></i></a>
         </div>
       </div>
@@ -251,7 +353,9 @@ npm run lint -- --fix
     </div>
   </footer>
 
-  <button id="back-top" aria-label="回頂端"><i class="fa fa-chevron-up"></i></button>
+  <button id="back-top" aria-label="回頂端">
+    <i class="fa fa-chevron-up"></i>
+  </button>
 </template>
 
 
@@ -261,10 +365,457 @@ npm run lint -- --fix
       "vue/multi-word-component-names" : "off"
     }
 （取消檔案兩個字以上的命名規則）
+第35行改為
+    "env": {
+      "node": true,
+      "vue/setup-compiler-macros": true
+    },
 
 
 ****新增src/views/Product.vue
-<template>產品頁</template>
+/* (不要複製這行)a href跟router-link的意思一樣，href跟to一樣 */
+
+<template>
+  <div class="page-hero">
+    <div class="container">
+      <h1><i class="fa fa-box-open"></i>產品介紹</h1>
+      <div class="breadcrumb">
+        <a href="index.html">首頁</a>
+        <i class="fa fa-chevron-right"></i> 產品介紹
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="container">
+      <div class="list-toolbar">
+        <div class="cat-tabs">
+          <a
+            href="/products"
+            class="cat-tab"
+            :class="{ active: !route.query.typeId }"
+            >全部</a
+          >
+          <router-link
+            v-for="type in types"
+            :key="type.id"
+            :to="'/products?typeId=' + type.id"
+            class="cat-tab"
+            :class="{ active: route.query.typeId == type.id }"
+          >
+            {{ type.title }}
+          </router-link>
+        </div>
+        <form class="search-box" @submit.prevent="search">
+          <i class="fa fa-search"></i>
+          <!--
+            @: 相當於on，onsubmit、onclick
+            @submit: v-on:submit，@=v-on，例如@click = v-on:click
+            @submit.prevent="search": 表單送出時，執行search方法；prevent：防止原本的表單送出
+            v-model: Vue的雙向資料綁定，輸入框的內容會自動同步到vue的變數，變數改變時，輸入框也會跟著更新
+          -->
+          <input
+            type="search"
+            class="form-control"
+            v-model="keyword"
+            placeholder="搜尋產品名稱或編號"
+          />
+        </form>
+      </div>
+
+      <div class="product-grid" id="product-grid">
+        <a
+          v-for="data in list"
+          :key="data.id"
+          :href="'/products/detail' + data.id"
+          class="product-card"
+          data-cat="cat1"
+        >
+          <div class="product-img ph">
+            <img
+              v-if="data.photos.length > 0"
+              :src="data.photos[0].middle"
+              :alt="data.product_name"
+            />
+            <i v-else class="fa fa-cube"></i>
+            <span v-if="data.labels" class="product-badge">{{
+              data.labels.label
+            }}</span>
+          </div>
+          <div class="product-info">
+            <div class="product-cat">{{ data.types?.title }}</div>
+            <div class="product-title">{{ data.product_name }}</div>
+            <div class="product-no">NO. {{ data.product_no }}</div>
+            <div class="product-price">
+              <span class="price-now">NT$ {{ money(data.sale_price) }}</span
+              ><span class="price-was">NT$ {{ money(data.price) }}</span>
+            </div>
+          </div>
+        </a>
+      </div>
+      <div class="empty-state" v-if="loaded && list.length == 0">
+        <i class="fa fa-search"></i>
+        <p>找不到符合的產品</p>
+      </div>
+
+      <Page :meta="meta" @change="goPage" />
+    </div>
+  </div>
+</template>
+
+<!--
+    JavaScript有兩種寫法
+    (1)
+    <script>
+    export default{
+        (所有要與網頁互動或在網頁中呈現的資料，都要在data中宣告變數)
+        data(){
+            return {
+                types: [],
+                dataList: [],
+            }
+        }
+    }
+    </script>
+    
+    (2)
+    <script setup>
+    (不用export default)
+    </script>
+
+    @: 路徑別名，代表src
+-->
+
+<script setup>
+import { ref, watch, onMounted } from "vue";
+import axios from "axios";
+import { useRoute, useRouter } from "vue-router";
+import Page from "@/components/Page.vue";
+import { money } from "@/utils/format";
+
+// 取得目前網址資訊，例如帶了哪些參數
+const route = useRoute();
+// 路由及轉址
+const router = useRouter();
+
+// ref(): 資料有異動時自動更新，在javascript中如果要設定，要使用.value，例如：types.value，但在網頁(template)中則不用.value
+const types = ref([]); //產品類別，初始值為空陣列(等待去後端取資料)
+const list = ref([]); //產品資料
+const meta = ref(null); //分頁資料
+const loaded = ref(false); //是否已載入完成
+const keyword = ref(route.query.keyword || ""); //關鍵字搜尋
+
+// 頁面載入時
+onMounted(async () => {
+  // res(respone)
+  const res = await axios.get("/api/product/types");
+  types.value = res.data;
+  load(); // 載入後端的產品資料
+});
+
+async function load() {
+  const res = await axios.get("/api/product", {
+    // 參數
+    params: {
+      typeId: route.query.typeId,
+      keyword: route.query.keyword,
+      page: route.query.page,
+    },
+  });
+
+  // 回傳的資料都會在data中，因後端回傳的資料中有個data參數(見後端ApiProductController.php中list()的response)，所以有第兩個data
+  list.value = res.data.data;
+  // 分頁資料(current_page, last_page, total)
+  meta.value = res.data.meta;
+  loaded.value = true; // 已載入
+}
+
+// 搜尋產品
+function search() {
+  // router.push: vue的切換頁面，不需要新載入整個頁面
+  router.push({
+    path: "/products",
+    query: {
+      typeId: route.query.typeId,
+      /*
+                如果keyword沒有輸入資料，則為undefined，undefined不會出現在參數上（不會出現?keyword=）
+                例如: 關鍵字輸入[手機]，網址為/product?keyword=手機
+                如果沒有輸入資料，則為/products，不會出現/products?keyword=
+            */
+      keyword: keyword.value || undefined,
+    },
+  });
+}
+
+function goPage(page) {
+  router.push({ path: "/products", query: { ...route.query, page } });
+}
+
+/*
+    監控資料是否有變化，有變化時自動執行程式
+    () =>: 箭頭函式
+    () => route.query 等於如下：
+        function (){ return route.query }
+*/
+watch(
+  () => route.query,
+  () => {
+    keyword.value = route.query.keyword || "";
+    load();
+  }
+);
+</script>
+
+
+
+****建立component/Page.vue：
+<template>
+  <div class="pagination" v-if="meta && meta.last_page > 1">
+    <a
+      href="#"
+      :class="{ disabled: meta.current_page == 1 }"
+      @click.prevent="go(meta.current_page - 1)"
+    >
+      <i class="fa fa-chevron-left"></i>
+    </a>
+    <a
+      href="#"
+      v-for="p in meta.last_page"
+      :key="p"
+      :class="{ active: p == meta.current_page }"
+      @click.prevent="go(p)"
+      >{{ p }}</a
+    >
+    <a
+      href="#"
+      :class="{ disabled: meta.current_page == meta.last_page }"
+      @click.prevent="go(meta.current_page + 1)"
+      ><i class="fa fa-chevron-right"></i
+    ></a>
+  </div>
+</template>
+
+<script setup>
+// defineProps: 接收父元件傳過來的資料
+// meta: Object：接收父元件傳的meta，meta的資料型態為Object(物件)
+const props = defineProps({ meta: Object });
+// defineEmits: 通知父元件發生了什麼事情
+// change: 子元件發出change事件，通知父元件
+const emit = defineEmits(["change"]);
+
+function go(page) {
+  if (
+    page < 1 ||
+    page > props.meta.last_page ||
+    page == props.meta.current_page
+  )
+    return;
+  // 通知父元件切換到第幾頁，父元件會收到change事件，及page參數
+  emit("change", page);
+}
+</script>
+
+
+
+****建立src/utils/format.js：
+export function money(n){
+    /*
+        toLocaleString: 自動四捨五入
+        en-US: 美式英文，千分位用逗號
+        Number(n || 0): 當n為null或undefined時，回傳0
+    */
+   return Number(n || 0).toLocaleString("en-US");
+}
+
+
+
+****建立views/ProductDetail.vue
+<template>
+  <template v-if="product"
+    <div class="page-hero compact">
+        <div class="container">
+        <div class="breadcrumb">
+            <a href="/">首頁</a> <i class="fa fa-chevron-right"></i>
+            <a href="/products">產品介紹</a>
+            <i class="fa fa-chevron-right"></i>
+            <a "href="'/products?typeId=' + product.typeId">{{ product.types.title }}</a>
+            <i class="fa fa-chevron-right"></i>
+            {{ product.product_name }}
+        </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="container">
+        <div class="product-detail">
+            <!-- 圖片區 -->
+            <div class="gallery">
+            <div class="gallery-main ph" id="main-img">
+                <i class="fa fa-cube" id="main-icon"></i>
+            </div>
+            <div class="thumbs-wrap">
+                <div class="thumbs">
+                <div
+                    class="gallery-thumb ph active"
+                    onclick="switchImg(this,'fa-cube','#e8edf7','#d0d8ea')"
+                >
+                    <i class="fa fa-cube"></i>
+                </div>
+                <div
+                    class="gallery-thumb ph"
+                    onclick="switchImg(this,'fa-gem','#ede8f7','#d8d0ea')"
+                >
+                    <i class="fa fa-gem"></i>
+                </div>
+                <div
+                    class="gallery-thumb ph"
+                    onclick="switchImg(this,'fa-star','#f7f0e8','#ead8c0')"
+                >
+                    <i class="fa fa-star"></i>
+                </div>
+                <div
+                    class="gallery-thumb ph"
+                    onclick="switchImg(this,'fa-crown','#f7e8e8','#ead0d0')"
+                >
+                    <i class="fa fa-crown"></i>
+                </div>
+                <div
+                    class="gallery-thumb ph"
+                    onclick="switchImg(this,'fa-heart','#f7e8f0','#ead0db')"
+                >
+                    <i class="fa fa-heart"></i>
+                </div>
+                </div>
+            </div>
+            </div>
+
+            <!-- 商品資訊 -->
+            <div>
+            <span class="product-cat-tag">系列一</span>
+            <h1 class="product-title-lg">旗艦系列 A1 精品</h1>
+            <p class="product-subtitle">頂級工藝，細膩呈現每一個精緻細節</p>
+            <p class="product-no-lg">商品編號：NO. A-00123</p>
+
+            <div class="price-block">
+                <span class="sale-price">NT$ {{ money(product.sale_price) }}</span>
+                <span class="original-price">NT$ {{ money(product.price) }}</span>
+            </div>
+
+            <div class="spec-title"><i class="fa fa-list-ul"></i> 產品規格</div>
+            <table class="spec-table">
+                <tr>
+                <td>材質</td>
+                <td>頂級天然素材，經特殊工藝處理</td>
+                </tr>
+                <tr>
+                <td>尺寸</td>
+                <td>30 × 20 × 10 cm</td>
+                </tr>
+                <tr>
+                <td>重量</td>
+                <td>450 g</td>
+                </tr>
+                <tr>
+                <td>顏色</td>
+                <td>經典藍 / 霧金 / 珍珠白</td>
+                </tr>
+                <tr>
+                <td>產地</td>
+                <td>台灣製造</td>
+                </tr>
+                <tr>
+                <td>保固</td>
+                <td>一年原廠保固</td>
+                </tr>
+            </table>
+
+            <div class="qty-cart">
+                <div class="qty-ctrl lg">
+                <button class="qty-btn" onclick="changeQty(-1)">
+                    <i class="fa fa-minus"></i>
+                </button>
+                <input
+                    type="number"
+                    class="qty-num"
+                    id="qty"
+                    value="1"
+                    min="1"
+                    max="99"
+                />
+                <button class="qty-btn" onclick="changeQty(1)">
+                    <i class="fa fa-plus"></i>
+                </button>
+                </div>
+                <button class="btn btn-gold btn-lg" onclick="addToCart()">
+                <i class="fa fa-cart-plus"></i> 加入購物車
+                </button>
+                <a href="cart.html" class="btn btn-primary btn-lg"
+                ><i class="fa fa-shopping-cart"></i> 直接結帳</a
+                >
+            </div>
+
+            <div class="product-perks">
+                <span><i class="fa fa-truck"></i> 滿 NT$999 免運費</span>
+                <span><i class="fa fa-undo"></i> 七天無理由退換</span>
+                <span><i class="fa fa-shield-alt"></i> 正品保障</span>
+            </div>
+            </div>
+        </div>
+
+        <div class="product-content">
+            <h3>商品說明</h3>
+            <p>
+            本商品採用頂級天然素材精心製作，每一件均經過嚴格品管程序，確保品質達到最高標準。產品融合傳統工藝與現代設計，呈現出獨特的美學風格，適合追求生活品質的您。
+            </p>
+            <p>
+            無論是自用或送禮，本系列商品都是您的絕佳選擇。配以精緻禮盒包裝，更顯誠意。
+            </p>
+            <h3>使用方式</h3>
+            <p>
+            請依照說明書指示使用，避免接觸強酸強鹼物質。清潔時請使用柔軟布料輕輕擦拭，勿以粗糙材質摩擦表面。存放時請置於陰涼乾燥處，避免陽光直射。
+            </p>
+            <h3>注意事項</h3>
+            <p>
+            本商品不含螢光劑，對皮膚敏感者友善。如有任何使用上的問題，歡迎聯繫客服。商品顏色因螢幕顯示差異，實際顏色可能略有不同，敬請見諒。
+            </p>
+        </div>
+        </div>
+    </div>
+  </template>
+</template>
+
+<script setup>
+import { ref, watch, onMounted } from "vue";
+import axios from "axios";
+import { money } from "@/utils/format";
+import { useRoute } from "vue-router";
+
+const route = useRoute();
+const product = ref(null); // 產品資料，還沒載入網頁時為null
+const current = ref(0); // 目前顯示第幾張大圖，預設為第一張
+const qty = ref(1); // 產品數量，預設為1
+// const toast = ref("") //顯示訊息，預設為空
+
+async function load() {
+  product.value = null;
+  current.value = 0;
+  qty.value = 1;
+  try {
+    const res = await axios.get("/api/product/detail/" + route.params.id);
+    product.value = res.data;
+  } catch (e) {
+    // 當呼叫後端有錯誤時
+  }
+}
+
+// 當頁面載入完成時，呼叫load function
+onMounted(load);
+
+// 監控，例如當數量有變化時，暫時不做任何事
+watch();
+</script>
+
+
 
 
 ---路由---
@@ -294,12 +845,18 @@ const routes = [
     name: "home",
     component: Layout,
     children: [
-      { path: "", redirect: "/product" },
+      { path: "", redirect: "/products" },
       {
-        path: "product",
+        path: "products",
         name: "productList",
         component: () => import("@/views/Product.vue"),
         meta: { title: "產品介紹" },
+      },
+      {
+        path: "products/detail/:id", //:id 變數名稱為id
+        name: "productDetail",
+        component: () => import("@/views/ProductDetail.vue"),
+        meta: { title: "產品明細" },
       },
     ],
   },
