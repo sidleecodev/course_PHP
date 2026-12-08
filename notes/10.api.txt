@@ -29,7 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
 
 -----路由-----
-新增route/api.php
+新增routes/api.php
 <?php
 
 use App\Http\Controllers\Api\ApiProductController;
@@ -62,14 +62,14 @@ class ApiProductController extends Controller
 
         // 如果有選類別
         if (!empty($req->typeId)){
-            $sql->where("type_id", $req->type_id);
+            $sql->where("type_id", $req->typeId);
         }
 
         // 如果有在搜尋輸入關鍵字
         if (!empty($req->keyword)){
             $sql->where(function ($q) use ($req){
                 $q->where("product_no", "like", "%" . $req->keyword . "%")
-                  ->orWhere("porduct_name", "like", "%" . $req->keyword . "%")
+                  ->orWhere("product_name", "like", "%" . $req->keyword . "%")
                   ->orWhere("title", "like", "%" . $req->keyword . "%");
             });
         }

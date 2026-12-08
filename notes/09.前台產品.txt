@@ -22,7 +22,7 @@ class ProductController extends Controller
         }
 
         // 如果有在搜尋輸入關鍵字
-        // SELECT * FROM product WHERE typeId = 1 AND (WHERE product_no = 123 or title = xxx)
+        // SELECT * FROM product WHERE typeId = 1 AND (product_no = 123 or title = xxx)
         // 這段寫法與sql injection有關
         if (!empty($req->keyword)){
             $sql->where(function ($q) use ($req){
@@ -150,7 +150,7 @@ Route::get("products/detail/{productId}", [ProductController::class, "detail"]);
             4. if ($list->isEmpty())
         --}}
         @if ($list->isEmpty())
-        <div class="empty-state hidden" id="empty-state"><i class="fa fa-search"></i>
+        <div class="empty-state" id="empty-state"><i class="fa fa-search"></i>
             <p>找不到符合的產品</p>
         </div>
         @endif
