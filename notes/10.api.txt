@@ -114,7 +114,7 @@ class ApiProductController extends Controller
             "qty" => $product->qty,
             "types" => $product->types,
             "labels" =>$product->labels,
-            "photo" => [],
+            "photos" => [],
         ];
 
         foreach($product->photos as $photo){
@@ -131,7 +131,7 @@ class ApiProductController extends Controller
     }
 
     public function detail(Request $req){
-        $product = Product::with(["types", "labels", "photos"])->find($req->productId);
+        $product = Product::with(["types", "labels", "photos"])->findOrFail($req->productId);
         $data = $this->getData($product);
         $data["specs"] = $product->specs;
         return response()->json($data);
@@ -427,7 +427,7 @@ module.exports = defineConfig({
         <a
           v-for="data in list"
           :key="data.id"
-          :href="'/products/detail' + data.id"
+          :href="'/products/detail/' + data.id"
           class="product-card"
           data-cat="cat1"
         >
@@ -568,7 +568,7 @@ watch(
 
 
 
-****建立component/Page.vue：
+****建立components/Page.vue：
 <template>
   <div class="pagination" v-if="meta && meta.last_page > 1">
     <a
@@ -631,14 +631,14 @@ export function money(n){
 
 ****建立views/ProductDetail.vue
 <template>
-  <template v-if="product"
+  <template v-if="product">
     <div class="page-hero compact">
         <div class="container">
         <div class="breadcrumb">
             <a href="/">首頁</a> <i class="fa fa-chevron-right"></i>
             <a href="/products">產品介紹</a>
             <i class="fa fa-chevron-right"></i>
-            <a "href="'/products?typeId=' + product.typeId">{{ product.types.title }}</a>
+            <a :href="'/products?typeId=' + product.typeId">{{ product.types.title }}</a>
             <i class="fa fa-chevron-right"></i>
             {{ product.product_name }}
         </div>
