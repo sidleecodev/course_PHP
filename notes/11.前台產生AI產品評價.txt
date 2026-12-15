@@ -248,3 +248,37 @@ onMounted(load);
 watch();
 </script>
 
+
+
+---題外話migration---（通常不會這樣執行資料表，很容易被修改）
+Providers/AppServiceProvider.php新增Schema那行：
+<?php
+
+namespace App\Providers;
+
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        //
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        Paginator::useBootstrap();
+        Schema::defaultStringLength(191);
+    }
+}
+
+終端機：php artisan make:migration create_member_table
+在database會出現migrations資料夾，裡面就會有table
