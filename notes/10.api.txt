@@ -633,153 +633,126 @@ export function money(n){
 <template>
   <template v-if="product">
     <div class="page-hero compact">
-        <div class="container">
+      <div class="container">
         <div class="breadcrumb">
-            <a href="/">首頁</a> <i class="fa fa-chevron-right"></i>
-            <a href="/products">產品介紹</a>
-            <i class="fa fa-chevron-right"></i>
-            <a :href="'/products?typeId=' + product.typeId">{{ product.types.title }}</a>
-            <i class="fa fa-chevron-right"></i>
-            {{ product.product_name }}
+          <a href="/">首頁</a> <i class="fa fa-chevron-right"></i>
+          <a href="/products">產品介紹</a>
+          <i class="fa fa-chevron-right"></i>
+          <a :href="'/products?typeId=' + product.typeId">{{
+            product.types.title
+          }}</a>
+          <i class="fa fa-chevron-right"></i>
+          {{ product.product_name }}
         </div>
-        </div>
+      </div>
     </div>
 
     <div class="section">
-        <div class="container">
+      <div class="container">
         <div class="product-detail">
-            <!-- 圖片區 -->
-            <div class="gallery">
+          <!-- 圖片區 -->
+          <div class="gallery">
             <div class="gallery-main ph" id="main-img">
-                <i class="fa fa-cube" id="main-icon"></i>
+              <!-- current是底下script setup那邊的current -->
+              <img
+                v-if="product.photos.length > 0"
+                :src="product.photos[current].big"
+                :alt="product.product_name"
+              />
+              <i v-else class="fa fa-cube" id="main-icon"></i>
             </div>
-            <div class="thumbs-wrap">
-                <div class="thumbs">
+            <div class="thumbs-wrap" v-if="product.photos.length > 0">
+              <div class="thumbs">
+                <!-- v-for搭配:key，:key的值要唯一（這裡也可以用i）
+                    有: 表示要套用程式
+                    v-for="photo in product.photos"類似Laravel中的foreach($product.photos as $photo)
+                    v-for也可以加上索引，例如(photo, i)，i是變數，有時也可以看到(photo, index)
+                    product.photos.length: 產品圖的陣列長度
+                -->
                 <div
-                    class="gallery-thumb ph active"
-                    onclick="switchImg(this,'fa-cube','#e8edf7','#d0d8ea')"
+                  v-for="(photo, i) in product.photos"
+                  :key="photo.id"
+                  class="gallery-thumb ph"
+                  :class="{ active: i == current }"
+                  @click="current = i"
                 >
-                    <i class="fa fa-cube"></i>
+                  <img :src="photo.small" :alt="product.product_name" />
                 </div>
-                <div
-                    class="gallery-thumb ph"
-                    onclick="switchImg(this,'fa-gem','#ede8f7','#d8d0ea')"
-                >
-                    <i class="fa fa-gem"></i>
-                </div>
-                <div
-                    class="gallery-thumb ph"
-                    onclick="switchImg(this,'fa-star','#f7f0e8','#ead8c0')"
-                >
-                    <i class="fa fa-star"></i>
-                </div>
-                <div
-                    class="gallery-thumb ph"
-                    onclick="switchImg(this,'fa-crown','#f7e8e8','#ead0d0')"
-                >
-                    <i class="fa fa-crown"></i>
-                </div>
-                <div
-                    class="gallery-thumb ph"
-                    onclick="switchImg(this,'fa-heart','#f7e8f0','#ead0db')"
-                >
-                    <i class="fa fa-heart"></i>
-                </div>
-                </div>
+              </div>
             </div>
-            </div>
+          </div>
 
-            <!-- 商品資訊 -->
-            <div>
-            <span class="product-cat-tag">系列一</span>
-            <h1 class="product-title-lg">旗艦系列 A1 精品</h1>
-            <p class="product-subtitle">頂級工藝，細膩呈現每一個精緻細節</p>
-            <p class="product-no-lg">商品編號：NO. A-00123</p>
+          <!-- 商品資訊 -->
+          <div>
+            <span class="product-cat-tag">{{ product.types.title }}</span>
+            <h1 class="product-title-lg">{{ product.product_name }}</h1>
+            <p class="product-subtitle">{{ product.title }}</p>
+            <p class="product-no-lg">商品編號：NO. {{ product.product_no }}</p>
 
             <div class="price-block">
-                <span class="sale-price">NT$ {{ money(product.sale_price) }}</span>
-                <span class="original-price">NT$ {{ money(product.price) }}</span>
+              <span class="sale-price"
+                >NT$ {{ money(product.sale_price) }}</span
+              >
+              <span class="original-price">NT$ {{ money(product.price) }}</span>
             </div>
 
-            <div class="spec-title"><i class="fa fa-list-ul"></i> 產品規格</div>
-            <table class="spec-table">
-                <tr>
-                <td>材質</td>
-                <td>頂級天然素材，經特殊工藝處理</td>
+            <span v-if="product.specs.length > 0">
+              <div class="spec-title">
+                <i class="fa fa-list-ul"></i> 產品規格
+              </div>
+              <table class="spec-table">
+                <tr v-for="spec in product.specs" :key="spec.id">
+                  <td>{{ spec.title }}</td>
+                  <td>{{ spec.content }}</td>
                 </tr>
-                <tr>
-                <td>尺寸</td>
-                <td>30 × 20 × 10 cm</td>
-                </tr>
-                <tr>
-                <td>重量</td>
-                <td>450 g</td>
-                </tr>
-                <tr>
-                <td>顏色</td>
-                <td>經典藍 / 霧金 / 珍珠白</td>
-                </tr>
-                <tr>
-                <td>產地</td>
-                <td>台灣製造</td>
-                </tr>
-                <tr>
-                <td>保固</td>
-                <td>一年原廠保固</td>
-                </tr>
-            </table>
-
+              </table>
+            </span>
             <div class="qty-cart">
-                <div class="qty-ctrl lg">
-                <button class="qty-btn" onclick="changeQty(-1)">
-                    <i class="fa fa-minus"></i>
+              <div class="qty-ctrl lg">
+                <button class="qty-btn" @click="changeQty(-1)">
+                  <i class="fa fa-minus"></i>
                 </button>
+                <!-- 
+                    v-model: Vue的雙向資料綁定，input輸入框與Vue的變數qty(參考const qty = ref(1);)保持同步
+                    v-model.number: number將輸入的資料轉換成數字型態
+                -->
                 <input
-                    type="number"
-                    class="qty-num"
-                    id="qty"
-                    value="1"
-                    min="1"
-                    max="99"
+                  type="number"
+                  class="qty-num"
+                  v-model.number="qty"
+                  value="1"
+                  min="1"
+                  :max="product.qty || 999"
                 />
-                <button class="qty-btn" onclick="changeQty(1)">
-                    <i class="fa fa-plus"></i>
+                <button class="qty-btn" @click="changeQty(1)">
+                  <i class="fa fa-plus"></i>
                 </button>
-                </div>
-                <button class="btn btn-gold btn-lg" onclick="addToCart()">
+              </div>
+              <button class="btn btn-gold btn-lg" onclick="addToCart()">
                 <i class="fa fa-cart-plus"></i> 加入購物車
-                </button>
-                <a href="cart.html" class="btn btn-primary btn-lg"
+              </button>
+              <a href="cart.html" class="btn btn-primary btn-lg"
                 ><i class="fa fa-shopping-cart"></i> 直接結帳</a
-                >
+              >
             </div>
 
             <div class="product-perks">
-                <span><i class="fa fa-truck"></i> 滿 NT$999 免運費</span>
-                <span><i class="fa fa-undo"></i> 七天無理由退換</span>
-                <span><i class="fa fa-shield-alt"></i> 正品保障</span>
+              <span><i class="fa fa-truck"></i> 滿 NT$999 免運費</span>
+              <span><i class="fa fa-undo"></i> 七天無理由退換</span>
+              <span><i class="fa fa-shield-alt"></i> 正品保障</span>
             </div>
-            </div>
+          </div>
         </div>
 
-        <div class="product-content">
-            <h3>商品說明</h3>
-            <p>
-            本商品採用頂級天然素材精心製作，每一件均經過嚴格品管程序，確保品質達到最高標準。產品融合傳統工藝與現代設計，呈現出獨特的美學風格，適合追求生活品質的您。
-            </p>
-            <p>
-            無論是自用或送禮，本系列商品都是您的絕佳選擇。配以精緻禮盒包裝，更顯誠意。
-            </p>
-            <h3>使用方式</h3>
-            <p>
-            請依照說明書指示使用，避免接觸強酸強鹼物質。清潔時請使用柔軟布料輕輕擦拭，勿以粗糙材質摩擦表面。存放時請置於陰涼乾燥處，避免陽光直射。
-            </p>
-            <h3>注意事項</h3>
-            <p>
-            本商品不含螢光劑，對皮膚敏感者友善。如有任何使用上的問題，歡迎聯繫客服。商品顏色因螢幕顯示差異，實際顏色可能略有不同，敬請見諒。
-            </p>
+        <div class="product-content" v-if="product.content">
+          <h3>商品說明</h3>
+          <!-- 
+            原本使用{{ product.content }}
+            如果content中有html語法，要改用<div v-html="product.content"></div>
+          -->
+          <div v-html="product.content"></div>
         </div>
-        </div>
+      </div>
     </div>
   </template>
 </template>
@@ -806,6 +779,10 @@ async function load() {
   } catch (e) {
     // 當呼叫後端有錯誤時
   }
+}
+
+function changeQty(num) {
+  qty.value = Math.min(product.value.qty, Math.max(1, (qty.value || -1) + num));
 }
 
 // 當頁面載入完成時，呼叫load function
